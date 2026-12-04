@@ -1,0 +1,378 @@
+// Firebase sign-in + cloud-synced progress for DEweg (A1 + B1 + B2 sections in one users/{uid} doc).
+// No build step: Firebase modular SDK is loaded as ES modules from gstatic.
+// Dev flag: add ?local=1 to the URL to skip login and use localStorage only.
+
+import { firebaseConfig } from '../firebase-config.js';
+
+const SDK_VERSION = '10.14.1';
+const SDK = `https://www.gstatic.com/firebasejs/${SDK_VERSION}`;
+const LOCAL_KEY = 'a1vocab:local';           // ?local=1 mode / pre-login data
+const userKey = (uid) => `a1vocab:u:${uid}`; // per-user offline cache
+const SAVE_DEBOUNCE_MS = 1500;
+
+const $ = (id) => document.getElementById(id);
+const loginScreen = $('login-screen');
+const appRoot = $('app-root');
+const loginBtn = $('google-login-btn');
+const statusEl = $('login-status');
+
+function setStatus(text, isError = false) {
+  statusEl.textContent = text || '';
+  statusEl.classList.toggle('is-error', !!isError);
+}
+function showLogin() {
+  appRoot.classList.add('hidden');
+  loginScreen.classList.remove('hidden');
+}
+function showApp() {
+  loginScreen.classList.add('hidden');
+  appRoot.classList.remove('hidden');
+  window.scrollTo(0, 0);
+}
+function readLocal(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.state) return parsed;            // { state, updatedAt }
+    if (parsed && (parsed.knownIds || parsed.srs || parsed.a1 || parsed.b1 || parsed.b2)) return { state: parsed, updatedAt: 0 };
+  } catch (e) { /* ignore */ }
+  return null;
+}
+function writeLocal(key, state, updatedAt) {
+  try { localStorage.setItem(key, JSON.stringify({ state, updatedAt })); } catch (e) { /* quota / private mode */ }
+}
+function hasProgress(state) {
+  return window.A1App.hasProgress(state);
+}
+function cleanState(s) {
+  return window.A1App.toCloud(s); // plain JSON (v2 sections + legacy A1 fields) for Firestore
+}
+// If an old cached copy of the app overwrote the cloud doc with an older format,
+// keep the B1/B2 progress this device still has.
+function keepLocalB2(remote, cached) {
+  if (!remote || remote.v === 2 || remote.a1 || remote.b1 || remote.b2) return remote;
+  const c = cached && cached.state;
+  if (!c) return remote;
+  const out = { ...window.A1App.toCloud(remote) };
+  let kept = false;
+  if (c.b1 && hasProgress({ v: 2, b1: c.b1 })) { out.b1 = c.b1; kept = true; }
+  if (c.b2 && hasProgress({ v: 2, b2: c.b2 })) { out.b2 = c.b2; kept = true; }
+  return kept ? out : remote;
+}
+function isPlaceholderConfig(cfg) {
+  if (!cfg || typeof cfg !== 'object') return true;
+  return ['apiKey', 'authDomain', 'projectId', 'appId'].some((k) => {
+    const v = cfg[k];
+    return !v || typeof v !== 'string' || /YOUR_|REPLACE|<|xxx/i.test(v);
+  });
+}
+
+// ---------------- In-app browsers (X/Twitter, Instagram, Telegram, …) ----------------
+// Google blocks sign-in inside app webviews, and Firebase's redirect flow loses its state there
+// ("missing initial state"). Detect them and ask the user to open the page in Safari/Chrome.
+const APP_URL = 'https://baratzademahshid.github.io/deweg/';
+function detectInApp() {
+  const ua = navigator.userAgent || '';
+  const isIOS = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/i.test(ua);
+  const standalone = navigator.standalone === true ||
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  const apps = [
+    [/Twitter/i, 'توییتر (X)'], [/Instagram/i, 'اینستاگرام'], [/FBAN|FBAV|FB_IAB|FBIOS|FB4A/i, 'فیسبوک'],
+    [/Telegram/i, 'تلگرام'], [/LinkedInApp/i, 'لینکدین'], [/\bLine\//i, 'Line'], [/Snapchat/i, 'اسنپ‌چت'],
+    [/musical_ly|Bytedance|TikTok|BytedanceWebview/i, 'تیک‌تاک'], [/WhatsApp/i, 'واتس‌اپ']
+  ];
+  for (const [re, name] of apps) if (re.test(ua)) return { name, isIOS, isAndroid };
+  if (isAndroid && /; wv\)/.test(ua)) return { name: null, isIOS, isAndroid };
+  if (isIOS && !standalone && !/Safari\//i.test(ua)) return { name: null, isIOS, isAndroid };
+  return null;
+}
+const inApp = detectInApp();
+
+function copyAppLink(btn) {
+  const done = () => { btn.textContent = '✓ لینک کپی شد'; setTimeout(() => { btn.textContent = '📋 کپی لینک'; }, 2500); };
+  const fallback = () => {
+    const input = $('inapp-link');
+    input.focus(); input.select(); input.setSelectionRange(0, input.value.length);
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { /* ignore */ }
+    if (ok) done(); else btn.textContent = 'لینک را انتخاب کردم؛ نگه دار و Copy را بزن';
+  };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(APP_URL).then(done, fallback);
+  else fallback();
+}
+
+function showInAppNotice(info) {
+  info = info || inApp || { name: null, isIOS: /iPhone|iPad|iPod/i.test(navigator.userAgent), isAndroid: /Android/i.test(navigator.userAgent) };
+  let box = $('inapp-notice');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'inapp-notice';
+    box.className = 'inapp-notice';
+    box.setAttribute('role', 'alert');
+    loginBtn.parentNode.insertBefore(box, loginBtn);
+  }
+  const where = info.name ? `مرورگر داخل ${info.name}` : 'مرورگر داخل این برنامه';
+  const iosSteps = 'آیفون: دکمه‌ی <b>⋯</b> یا آیکون اشتراک‌گذاری (مربع با فلش) را بزن و <b dir="ltr">Open in Safari</b> یا «باز کردن در مرورگر» را انتخاب کن.';
+  const androidSteps = 'اندروید: دکمه‌ی <b>⋮</b> را بزن و <b dir="ltr">Open in Chrome</b> یا «باز کردن در مرورگر» را انتخاب کن.';
+  const steps = info.isIOS ? [iosSteps] : info.isAndroid ? [androidSteps] : [iosSteps, androidSteps];
+  box.innerHTML = `
+    <p class="inapp-title">برای ورود با گوگل، این صفحه را در Safari یا Chrome باز کن.</p>
+    <p class="inapp-text">${where} اجازه‌ی ورود با گوگل نمی‌دهد.</p>
+    <ol class="inapp-steps">${steps.map((x) => `<li>${x}</li>`).join('')}<li>یا لینک را کپی کن و در Safari یا Chrome باز کن.</li></ol>
+    <div class="inapp-link-row">
+      <input id="inapp-link" class="inapp-link" dir="ltr" readonly value="${APP_URL}" aria-label="لینک DEweg">
+      <button type="button" id="inapp-copy" class="btn btn-primary">📋 کپی لینک</button>
+    </div>
+    ${info.isAndroid ? `<a class="btn btn-white inapp-chrome" href="intent://${APP_URL.replace(/^https:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(APP_URL)};end">باز کردن در Chrome</a>` : ''}`;
+  $('inapp-copy').onclick = () => copyAppLink($('inapp-copy'));
+  $('inapp-link').onclick = (e) => e.target.select();
+  loginBtn.classList.add('btn-google-secondary');
+  const label = loginBtn.querySelector('span');
+  if (label) label.textContent = 'باز هم در همین‌جا امتحان کن';
+}
+
+// ---------------- Local-only dev mode (?local=1) ----------------
+function startLocalMode() {
+  const banner = document.createElement('div');
+  banner.className = 'local-mode-banner';
+  banner.textContent = 'حالت آزمایشی محلی (?local=1): بدون ورود، پیشرفت فقط در همین مرورگر ذخیره می‌شود.';
+  appRoot.prepend(banner);
+  const saved = readLocal(LOCAL_KEY);
+  window.persistAppState = (state) => writeLocal(LOCAL_KEY, cleanState(state), Date.now());
+  window.A1App.startApp(saved ? saved.state : null);
+  showApp();
+}
+
+// ---------------- Firebase mode ----------------
+const AUTH_ERRORS = {
+  'auth/unauthorized-domain': 'این دامنه هنوز در Firebase مجاز نشده است. در Firebase Console → Authentication → Settings → Authorized domains، آدرس سایت را اضافه کنید.',
+  'auth/network-request-failed': 'اتصال اینترنت برقرار نیست. دوباره امتحان کن.',
+  'auth/operation-not-allowed': 'ورود با گوگل در Firebase فعال نشده است (Authentication → Sign-in method → Google).',
+  'auth/invalid-api-key': 'کلید API در firebase-config.js درست نیست.',
+  'auth/api-key-not-valid.-please-pass-a-valid-api-key.': 'کلید API در firebase-config.js درست نیست.',
+  'auth/too-many-requests': 'تعداد تلاش‌ها زیاد بود. کمی بعد دوباره امتحان کن.',
+  'auth/web-storage-unsupported': 'مرورگر اجازه‌ی ذخیره‌سازی نمی‌دهد (مثلاً حالت خصوصی). در حالت عادی مرورگر باز کن.'
+};
+const authErrorText = (e) => AUTH_ERRORS[e && e.code] || `ورود انجام نشد. دوباره امتحان کن. (${(e && e.code) || 'error'})`;
+
+async function startFirebaseMode() {
+  if (isPlaceholderConfig(firebaseConfig)) {
+    setStatus('تنظیمات Firebase هنوز وارد نشده است. لطفاً فایل firebase-config.js را با اطلاعات پروژه‌ی Firebase پر کنید (راهنما در README.md).', true);
+    statusEl.innerHTML = 'تنظیمات Firebase هنوز وارد نشده است. لطفاً فایل <bdi dir="ltr">firebase-config.js</bdi> را با اطلاعات پروژه‌ی Firebase پر کنید (راهنما در <bdi dir="ltr">README.md</bdi>).';
+    loginBtn.disabled = true;
+    return;
+  }
+
+  let appMod, authMod, fsMod;
+  try {
+    [appMod, authMod, fsMod] = await Promise.all([
+      import(`${SDK}/firebase-app.js`),
+      import(`${SDK}/firebase-auth.js`),
+      import(`${SDK}/firebase-firestore.js`)
+    ]);
+  } catch (e) {
+    console.error(e);
+    setStatus('بارگذاری سرویس ورود ممکن نشد. اتصال اینترنت را بررسی کن و صفحه را دوباره باز کن.', true);
+    return;
+  }
+
+  const { initializeApp } = appMod;
+  const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult,
+          onAuthStateChanged, signOut, setPersistence, browserLocalPersistence } = authMod;
+  const { initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager,
+          doc, getDoc, setDoc, onSnapshot, serverTimestamp } = fsMod;
+
+  let app, auth, db;
+  try {
+    app = initializeApp(firebaseConfig);
+    auth = getAuth(app);
+    try {
+      db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+    } catch (e) {
+      console.warn('Firestore offline cache unavailable, using memory cache', e);
+      db = getFirestore(app);
+    }
+    await setPersistence(auth, browserLocalPersistence).catch(() => {});
+  } catch (e) {
+    console.error(e);
+    setStatus('تنظیمات Firebase در firebase-config.js معتبر نیست.', true);
+    return;
+  }
+
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+
+  // Popup first (desktop, iPhone Safari, Android Chrome). Redirect only as a fallback when popups are
+  // blocked, and never inside in-app browsers (redirect state gets lost there).
+  const NOTICE_CODES = ['auth/operation-not-supported-in-this-environment', 'auth/web-storage-unsupported',
+    'auth/missing-initial-state', 'auth/internal-error', 'auth/network-request-failed'];
+  loginBtn.onclick = async () => {
+    loginBtn.disabled = true;
+    setStatus('در حال ورود…');
+    try {
+      await signInWithPopup(auth, provider); // must be the first await so the popup counts as a user tap
+    } catch (e) {
+      const code = (e && e.code) || '';
+      if (inApp && code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+        setStatus('');
+        showInAppNotice();
+      } else if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+        setStatus('در حال انتقال به صفحه‌ی ورود گوگل…');
+        try { await signInWithRedirect(auth, provider); return; } catch (e2) { setStatus(authErrorText(e2), true); }
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setStatus('');
+      } else if (NOTICE_CODES.includes(code) && code !== 'auth/network-request-failed' && code !== 'auth/internal-error') {
+        setStatus('');
+        showInAppNotice();
+      } else {
+        console.error(e);
+        setStatus(authErrorText(e), true);
+      }
+      loginBtn.disabled = false;
+    }
+  };
+
+  getRedirectResult(auth).catch((e) => {
+    console.warn('Redirect sign-in failed', e);
+    const code = (e && e.code) || '';
+    if (inApp || ['auth/missing-initial-state', 'auth/web-storage-unsupported', 'auth/operation-not-supported-in-this-environment'].includes(code)
+        || /initial state|sessionStorage/i.test((e && e.message) || '')) {
+      setStatus('');
+      showInAppNotice();
+    } else {
+      setStatus(authErrorText(e), true);
+    }
+  });
+
+  // ---- progress sync ----
+  let current = null; // { uid, ref, unsub, timer, pending }
+
+  async function flush() {
+    if (!current || !current.pending) return;
+    clearTimeout(current.timer);
+    const { ref, pending } = current;
+    current.pending = null;
+    try {
+      await setDoc(ref, { ...pending.state, clientUpdatedAt: pending.updatedAt, updatedAt: serverTimestamp(), schema: 2 });
+    } catch (e) {
+      console.warn('Cloud save failed (kept in local cache)', e);
+    }
+  }
+
+  window.persistAppState = (state) => {
+    if (!current) return;
+    const s = cleanState(state);
+    const updatedAt = Date.now();
+    writeLocal(userKey(current.uid), s, updatedAt);
+    current.pending = { state: s, updatedAt };
+    clearTimeout(current.timer);
+    current.timer = setTimeout(flush, SAVE_DEBOUNCE_MS);
+  };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+  window.addEventListener('pagehide', flush);
+
+  window.appSignOut = async () => {
+    await flush();
+    if (current && current.unsub) current.unsub();
+    current = null;
+    await signOut(auth).catch(() => {});
+  };
+
+  async function onSignedIn(user) {
+    setStatus('در حال بارگذاری پیشرفت…');
+    const ref = doc(db, 'users', user.uid);
+    const cached = readLocal(userKey(user.uid));
+    let remote = null;
+    let remoteOk = true;
+    try {
+      const snap = await getDoc(ref);
+      if (snap.exists()) remote = keepLocalB2(snap.data(), cached);
+    } catch (e) {
+      console.warn('Could not read cloud progress, using local cache', e);
+      remoteOk = false;
+    }
+
+    current = { uid: user.uid, ref, unsub: null, timer: null, pending: null };
+    let state;
+    if (remote) {
+      const remoteAt = remote.clientUpdatedAt || 0;
+      if (cached && cached.updatedAt > remoteAt) {
+        state = cached.state;                       // newer offline changes on this device
+        current.pending = { state: cleanState(state), updatedAt: cached.updatedAt };
+      } else {
+        state = remote;
+        writeLocal(userKey(user.uid), cleanState(remote), remoteAt);
+      }
+    } else if (remoteOk) {
+      // Nothing in Firestore yet: migrate this device's data (user cache, then pre-login/local-mode data).
+      const legacy = cached || readLocal(LOCAL_KEY);
+      state = legacy && hasProgress(legacy.state) ? legacy.state : null;
+      if (state) current.pending = { state: cleanState(state), updatedAt: Date.now() };
+    } else {
+      state = cached ? cached.state : null;          // offline: use this device's cache
+    }
+
+    window.A1App.startApp(state);
+    if (current.pending) flush();
+
+    // Live updates from other devices.
+    current.unsub = onSnapshot(ref, (snap) => {
+      if (!current || snap.metadata.hasPendingWrites || !snap.exists()) return;
+      const data = snap.data();
+      const local = readLocal(userKey(current.uid));
+      if ((data.clientUpdatedAt || 0) > ((local && local.updatedAt) || 0) && !current.pending) {
+        writeLocal(userKey(current.uid), cleanState(data), data.clientUpdatedAt);
+        window.A1App.replaceAppState(data);
+      }
+    }, (e) => console.warn('Live sync stopped', e));
+
+    // Header chip (name + photo only; email is never shown)
+    $('user-name').textContent = user.displayName || 'کاربر';
+    const av = $('user-avatar');
+    if (user.photoURL) { av.src = user.photoURL; av.classList.remove('hidden'); } else { av.classList.add('hidden'); }
+    $('user-chip').classList.remove('hidden');
+    setStatus('');
+    showApp();
+  }
+
+  onAuthStateChanged(auth, (user) => {
+    if (user) {
+      onSignedIn(user);
+    } else {
+      $('user-chip').classList.add('hidden');
+      showLogin();
+      loginBtn.disabled = false;
+      if (!statusEl.classList.contains('is-error')) setStatus('');
+    }
+  });
+}
+
+// ---------------- Android app mode (?android=1) ----------------
+// The Android app bundles this page locally. Google sign-in is blocked inside WebViews,
+// so the app runs on-device: progress lives in localStorage, with backup/restore in the UI.
+function startAndroidMode() {
+  const banner = document.createElement('div');
+  banner.className = 'local-mode-banner';
+  banner.textContent = 'نسخه‌ی اندروید: پیشرفت روی همین گوشی ذخیره می‌شود و بدون اینترنت هم کار می‌کند.';
+  appRoot.prepend(banner);
+  const saved = readLocal(LOCAL_KEY);
+  window.persistAppState = (state) => writeLocal(LOCAL_KEY, cleanState(state), Date.now());
+  window.A1App.startApp(saved ? saved.state : null);
+  if (window.A1App.initAndroidExtras) window.A1App.initAndroidExtras();
+  showApp();
+}
+
+const params = new URLSearchParams(location.search);
+if (params.get('android') === '1') {
+  startAndroidMode();
+} else if (params.get('local') === '1') {
+  startLocalMode();
+} else {
+  if (inApp) showInAppNotice(inApp);
+  startFirebaseMode().catch((e) => {
+    console.error(e);
+    setStatus('خطای غیرمنتظره در راه‌اندازی. صفحه را دوباره باز کن.', true);
+  });
+}
