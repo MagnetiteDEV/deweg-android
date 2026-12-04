@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DEweg</string>
+    <string name="reminder_title">وقت مرور آلمانی است 🔁</string>
+    <string name="reminder_text">چند دقیقه مرور امروز را انجام بده تا زنجیره‌ی تمرینت ادامه پیدا کند.</string>
+    <string name="reminder_channel">یادآوری روزانه</string>
+</resources>
