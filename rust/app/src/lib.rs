@@ -396,7 +396,6 @@ pub fn run(store_path: PathBuf) -> Result<(), slint::PlatformError> {
 #[no_mangle]
 fn android_main(app: slint::android::AndroidApp) {
     slint::android::init(app.clone()).expect("slint android init");
-    tts::init(&app);
     let dir = app.internal_data_path().unwrap_or_else(|| PathBuf::from("/data/local/tmp"));
     let _ = run(dir.join("progress.json"));
 }
