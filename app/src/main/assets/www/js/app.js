@@ -119,6 +119,7 @@ function getQuizNounArticle(wordStr, w) {
   if (w && w.extra === '(nur Plural)') return null; // plural-only noun: no singular article to ask
   return info.article;
 }
+const SPEAKER_SVG = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>';
 function hasSyn(w) { return !!w.syn && !/^[–\-—\s]*$/.test(w.syn); }
 function synList(w) { return hasSyn(w) ? w.syn.split(/[,;]/).map(s => s.trim()).filter(Boolean) : []; }
 
@@ -423,11 +424,23 @@ function weekCalendarHTML(secKey) {
 const VIEWS = ['picker', 'home', 'group', 'review'];
 function showView(viewName) {
   currentView = viewName;
-  VIEWS.forEach(v => { const el = document.getElementById(`view-${v}`); if (el) el.classList.toggle('hidden', v !== viewName); });
-  const credit = document.getElementById('creator-card');
-  if (credit) credit.classList.toggle('hidden', viewName !== 'picker');
+  VIEWS.forEach(v => {
+    const el = document.getElementById(`view-${v}`);
+    if (!el) return;
+    el.classList.toggle('hidden', v !== viewName);
+    if (v === viewName) {
+      el.classList.remove('view-enter');
+      void el.offsetWidth; // restart the enter animation
+      el.classList.add('view-enter');
+    }
+  });
+  const navFor = { picker: 'nav-picker', home: 'nav-home', group: 'nav-home', review: 'nav-review' };
+  ['nav-picker', 'nav-home', 'nav-review'].forEach(id => {
+    const b = document.getElementById(id);
+    if (b) b.classList.toggle('active', id === navFor[viewName]);
+  });
   updateHeader();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  window.scrollTo({ top: 0, behavior: 'auto' });
 }
 function setText(id, text) { const el = document.getElementById(id); if (el) el.textContent = text; }
 
@@ -439,6 +452,8 @@ function updateHeader() {
   });
   const due = getDueWords(currentSection).length;
   setText('header-review-badge', toPersianDigits(due));
+  const nb = document.getElementById('nav-review-badge');
+  if (nb) { nb.textContent = toPersianDigits(due); nb.classList.toggle('hidden', due === 0); }
   const rb = document.getElementById('header-review-btn');
   if (rb) rb.classList.toggle('hidden', onPicker);
   setText('brand-subtitle', onPicker ? 'واژه‌آموز آلمانی برای فارسی‌زبان‌ها · A1، B1 و B2' : `${S().title} · ${S().source}`);
@@ -673,7 +688,7 @@ function renderWordCardHTML(w) {
     <article class="word-item">
       <div class="word-item-head">
         <span class="word-item-de ${art.cls}"><bdi dir="ltr">${safeWord}</bdi></span>
-        <button type="button" class="fc-speak-btn" style="min-height: 36px; padding: 0.2rem 0.6rem;" onclick="speakByWordId('${w.id}', 'word')" aria-label="تلفظ آلمانی ${safeWord}">🔊</button>
+        <button type="button" class="fc-speak-btn" style="min-height: 36px; padding: 0.2rem 0.6rem;" onclick="speakByWordId('${w.id}', 'word')" aria-label="تلفظ آلمانی ${safeWord}">${SPEAKER_SVG}</button>
       </div>
       <div class="word-item-meaning">معنی: ${escapeHtml(w.meaning)}</div>
       ${extraLineHTML(w, 'word-item-plural')}
@@ -681,7 +696,7 @@ function renderWordCardHTML(w) {
       <div class="word-item-example">
         <div class="word-item-example-de">
           <bdi dir="ltr">${escapeHtml(w.beispiel)}</bdi>
-          <button type="button" class="fc-speak-btn" style="min-height: 32px; padding: 0.15rem 0.5rem;" onclick="speakByWordId('${w.id}', 'example')" aria-label="تلفظ جمله نمونه">🔊</button>
+          <button type="button" class="fc-speak-btn" style="min-height: 32px; padding: 0.15rem 0.5rem;" onclick="speakByWordId('${w.id}', 'example')" aria-label="تلفظ جمله نمونه">${SPEAKER_SVG}</button>
         </div>
         <div class="word-item-example-fa">${escapeHtml(w.tarjomeh)}</div>
       </div>
@@ -771,7 +786,7 @@ function renderFlashcard() {
       <div class="flashcard-stage">${meta}
         <div ${cardAttrs} aria-label="کارت واژه — برای دیدن معنی بزنید">
           <div class="fc-front-word ${art.cls}"><bdi dir="ltr">${escapeHtml(w.word)}</bdi></div>
-          <button type="button" class="fc-speak-btn" onclick="event.stopPropagation(); speakByWordId('${w.id}', 'word')">🔊 تلفظ آلمانی</button>
+          <button type="button" class="fc-speak-btn" onclick="event.stopPropagation(); speakByWordId('${w.id}', 'word')">${SPEAKER_SVG} تلفظ آلمانی</button>
           <div class="fc-hint">برای دیدن معنی و مثال روی کارت بزن (یا به چپ/راست بکش)</div>
         </div>${actions}
       </div>`;
@@ -782,14 +797,14 @@ function renderFlashcard() {
           <div class="fc-back">
             <div class="fc-back-head">
               <span class="fc-back-word ${art.cls}"><bdi dir="ltr">${escapeHtml(w.word)}</bdi></span>
-              <button type="button" class="fc-speak-btn" onclick="event.stopPropagation(); speakByWordId('${w.id}', 'word')">🔊</button>
+              <button type="button" class="fc-speak-btn" onclick="event.stopPropagation(); speakByWordId('${w.id}', 'word')">${SPEAKER_SVG}</button>
             </div>
             <div class="fc-line"><span><strong>معنی:</strong> ${escapeHtml(w.meaning)}</span></div>
             ${w.extraLabel && w.extra ? `<div class="fc-line"><span><strong>${w.extraLabel}:</strong> <bdi dir="ltr">${escapeHtml(w.extra)}</bdi></span></div>` : ''}
             ${w.sec !== 'a1' && hasSyn(w) ? `<div class="fc-line"><span><strong>Synonyme:</strong> <bdi dir="ltr">${escapeHtml(w.syn || '–')}</bdi></span></div>` : ''}
             <div class="fc-line">
               <span class="fc-line-de"><strong>Beispiel:</strong> ${escapeHtml(w.beispiel)}</span>
-              <button type="button" class="fc-speak-btn" onclick="event.stopPropagation(); speakByWordId('${w.id}', 'example')">🔊 تلفظ جمله</button>
+              <button type="button" class="fc-speak-btn" onclick="event.stopPropagation(); speakByWordId('${w.id}', 'example')">${SPEAKER_SVG} تلفظ جمله</button>
             </div>
             <div class="fc-line"><span><strong>ترجمه:</strong> ${escapeHtml(w.tarjomeh)}</span></div>
           </div>
@@ -936,7 +951,7 @@ function renderQuiz() {
             ${hasSyn(w) ? `<div><strong>Synonyme:</strong> <bdi dir="ltr">${escapeHtml(w.syn)}</bdi></div>` : ''}
             <div class="word-item-example-de" style="margin-top: var(--space-xs);">
               <bdi dir="ltr">${escapeHtml(w.beispiel)}</bdi>
-              <button type="button" class="fc-speak-btn" style="min-height: 34px; padding: 0.2rem 0.6rem;" onclick="speakByWordId('${w.id}', 'example')">🔊</button>
+              <button type="button" class="fc-speak-btn" style="min-height: 34px; padding: 0.2rem 0.6rem;" onclick="speakByWordId('${w.id}', 'example')">${SPEAKER_SVG}</button>
             </div>
             <div class="word-item-example-fa">${escapeHtml(w.tarjomeh)}</div>
             <div style="margin-top: var(--space-sm);">
