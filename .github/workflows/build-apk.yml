@@ -8,6 +8,10 @@ on:
       - 'build.sh'
       - '.github/workflows/build-apk.yml'
 
+concurrency:
+  group: build-apk
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,4 +30,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: deweg-android-apk
-          path: build/deweg-android-v1.0.apk
+          path: build/deweg-android-v1.1.apk
