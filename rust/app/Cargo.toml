@@ -1,6 +1,6 @@
 [package]
 name = "deweg-app"
-version = "2.0.0"
+version = "2.0.1"
 edition = "2021"
 
 [lib]
@@ -27,6 +27,7 @@ target_sdk_version = 34
 
 [package.metadata.android.application]
 label = "DEweg"
+icon = "@mipmap/ic_launcher"
 
 [package.metadata.android.signing.release]
 path = "../deweg-debug.keystore"
