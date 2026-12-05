@@ -1,1 +1,4 @@
-fn main() { deweg_app::desktop_main(); }
+fn main() {
+    #[cfg(not(target_os = "android"))]
+    deweg_app::desktop_main();
+}
