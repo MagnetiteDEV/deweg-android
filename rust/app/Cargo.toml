@@ -20,6 +20,7 @@ slint-build = "1.9"
 
 [package.metadata.android]
 package = "dev.magnetite.deweg"
+resources = "res"
 build_targets = ["aarch64-linux-android", "armv7-linux-androideabi", "x86_64-linux-android"]
 
 [package.metadata.android.sdk]
