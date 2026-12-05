@@ -15,7 +15,7 @@ mod imp {
         let vm_ptr = app.vm_as_ptr();
         let act_ptr = app.activity_as_ptr();
         if vm_ptr.is_null() || act_ptr.is_null() { return; }
-        let vm = unsafe { JavaVM::from_raw(vm_ptr as *mut jni::sys::JavaVM) };
+        let Ok(vm) = (unsafe { JavaVM::from_raw(vm_ptr as *mut jni::sys::JavaVM) }) else { return };
         let _ = VM.set(vm);
         if let Ok(mut env) = VM.get().unwrap().attach_current_thread() {
             let activity = unsafe { JObject::from_raw(act_ptr as jni::sys::jobject) };

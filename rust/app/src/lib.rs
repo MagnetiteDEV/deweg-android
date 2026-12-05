@@ -360,7 +360,7 @@ pub fn run(store_path: PathBuf) -> Result<(), slint::PlatformError> {
     let s = state.clone(); let u = ui.as_weak();
     ui.on_back(move || {
         let ui = u.unwrap();
-        let mut st = s.borrow_mut();
+        let st = s.borrow_mut();
         match ui.get_screen() {
             2 | 3 => { st.refresh_home(&ui); ui.set_screen(1); }
             1 => { st.refresh_sections(&ui); ui.set_screen(0); }
