@@ -112,10 +112,11 @@ function getArticleInfo(wordStr) {
   if (/^das\s+/i.test(t) && !t.includes(',')) return { article: 'das', cls: 'text-das' };
   return { article: null, cls: 'text-neutral' };
 }
-function getQuizNounArticle(wordStr) {
+function getQuizNounArticle(wordStr, w) {
   const info = getArticleInfo(wordStr);
   if (!info.article) return null;
   if (wordStr.includes('(Pl.)') || wordStr.includes('/')) return null;
+  if (w && w.extra === '(nur Plural)') return null; // plural-only noun: no singular article to ask
   return info.article;
 }
 function hasSyn(w) { return !!w.syn && !/^[–\-—\s]*$/.test(w.syn); }
@@ -177,8 +178,15 @@ function speakGerman(text) {
   const cleanText = String(text || '').replace(/\(.*?\)/g, '').trim();
   // Android app: native German TTS bridge (WebView speech synthesis is unreliable).
   if (window.AndroidTTS && typeof window.AndroidTTS.speak === 'function') {
-    if (cleanText) { try { window.AndroidTTS.speak(cleanText); } catch (e) { /* fall through */ } }
-    return;
+    let handled = false;
+    if (cleanText) { try { handled = window.AndroidTTS.speak(cleanText) !== false; } catch (e) { handled = false; } }
+    if (handled) {
+      try {
+        if (typeof window.AndroidTTS.isGermanAvailable === 'function' && !window.AndroidTTS.isGermanAvailable()) showVoiceNotice();
+      } catch (e) { /* ignore */ }
+      return;
+    }
+    // Bridge could not speak (TTS still starting or unavailable): fall through to Web Speech.
   }
   if (!('speechSynthesis' in window)) return;
   try {
@@ -830,7 +838,7 @@ function buildQuestion(w, type, pool) {
   const allSec = SECTIONS[w.sec].words;
   const src = pool.length >= 8 ? pool : allSec;
   if (type === 'article') {
-    const nounArt = getQuizNounArticle(w.word);
+    const nounArt = getQuizNounArticle(w.word, w);
     if (!nounArt) return null;
     const base = w.word.replace(/^(der|die|das)\s+/i, '');
     return { word: w, typeLabel: 'تشخیص آرتیکل درست', prompt: `آرتیکل درست واژه‌ی «${base}» (${w.meaning}) کدام است؟`,
@@ -1018,6 +1026,14 @@ function androidToggleReminder(btn) {
   btn.setAttribute('aria-pressed', String(on));
   btn.textContent = on ? '🔔 یادآوری روزانه: روشن' : '🔕 یادآوری روزانه: خاموش';
 }
+// Android hardware back button: navigate inside the app before exiting.
+function dewegHandleBack() {
+  if (currentView === 'group' || currentView === 'review') { goHome(); return true; }
+  if (currentView === 'home') { goPicker(); return true; }
+  return false;
+}
+window.dewegHandleBack = dewegHandleBack;
+
 function initAndroidExtras() {
   if (!window.AndroidApp) return;
   const box = document.getElementById('android-extras');
