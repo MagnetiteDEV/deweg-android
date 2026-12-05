@@ -48,6 +48,8 @@ public class MainActivity extends Activity {
     private WebView webView;
     private TextToSpeech tts;
     private boolean ttsReady = false;
+    private boolean ttsGermanAvailable = false;
+    private String pendingTtsText = null;
     private String pendingBackupJson = null;
     private ValueCallback<Uri[]> filePathCallback = null;
 
@@ -59,13 +61,16 @@ public class MainActivity extends Activity {
             if (status == TextToSpeech.SUCCESS) {
                 int result = tts.setLanguage(Locale.GERMAN);
                 tts.setSpeechRate(0.9f);
-                ttsReady = result != TextToSpeech.LANG_MISSING_DATA
+                ttsGermanAvailable = result != TextToSpeech.LANG_MISSING_DATA
                         && result != TextToSpeech.LANG_NOT_SUPPORTED;
-                if (!ttsReady) {
-                    // Still speak with the default voice rather than staying silent;
-                    // the web UI shows how to install German voice data.
-                    ttsReady = true;
+                ttsReady = true;
+                if (pendingTtsText != null) {
+                    tts.speak(pendingTtsText, TextToSpeech.QUEUE_FLUSH, null, "deweg");
+                    pendingTtsText = null;
                 }
+            } else {
+                ttsReady = false;
+                pendingTtsText = null;
             }
         });
 
@@ -92,7 +97,7 @@ public class MainActivity extends Activity {
                 filePathCallback = callback;
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("application/json");
+                intent.setType("*/*"); // backup files are validated in the web UI
                 try {
                     startActivityForResult(intent, REQ_PICK_FILE);
                     return true;
@@ -110,8 +115,25 @@ public class MainActivity extends Activity {
         webView.loadUrl(START_URL);
     }
 
-    /** Serves bundled assets for the virtual https origin; everything else goes to network. */
+    /** Serves bundled assets for the virtual https origin; external pages open in the browser
+     *  so the JavaScript bridges are only ever exposed to the bundled app. */
     private class AssetWebViewClient extends WebViewClient {
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            Uri url = request.getUrl();
+            if (url == null) return false;
+            if (ASSET_HOST.equals(url.getHost())) return false;
+            String scheme = url.getScheme();
+            if ("http".equals(scheme) || "https".equals(scheme)) {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, url));
+                } catch (Exception ignored) {
+                    // No browser available; stay in the app.
+                }
+            }
+            return true;
+        }
+
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             Uri url = request.getUrl();
@@ -149,13 +171,21 @@ public class MainActivity extends Activity {
 
     private class TtsBridge {
         @JavascriptInterface
-        public void speak(String text) {
-            if (text == null || text.trim().isEmpty()) return;
+        public boolean speak(String text) {
+            if (text == null || text.trim().isEmpty() || tts == null) return false;
             runOnUiThread(() -> {
-                if (tts != null && ttsReady) {
+                if (ttsReady) {
                     tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "deweg");
+                } else {
+                    pendingTtsText = text; // spoken as soon as the engine finishes starting
                 }
             });
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean isGermanAvailable() {
+            return ttsGermanAvailable;
         }
     }
 
@@ -256,12 +286,38 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else {
-            super.onBackPressed();
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_NOTIFICATIONS
+                && (grantResults.length == 0 || grantResults[0] != android.content.pm.PackageManager.PERMISSION_GRANTED)) {
+            getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(PREF_REMINDER, false).apply();
+            cancelDailyReminder(this);
+            Toast.makeText(this, "بدون اجازه‌ی اعلان، یادآوری روزانه کار نمی‌کند.", Toast.LENGTH_SHORT).show();
+            if (webView != null) {
+                webView.evaluateJavascript(
+                        "window.A1App && window.A1App.initAndroidExtras && window.A1App.initAndroidExtras()", null);
+            }
         }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (webView == null) {
+            super.onBackPressed();
+            return;
+        }
+        // Let the web UI navigate back inside the app first; exit only at its home screen.
+        webView.evaluateJavascript(
+                "(window.dewegHandleBack && window.dewegHandleBack()) ? 'handled' : 'exit'",
+                value -> {
+                    if (value == null || !value.contains("handled")) {
+                        if (webView.canGoBack()) {
+                            webView.goBack();
+                        } else {
+                            finish();
+                        }
+                    }
+                });
     }
 
     @Override
