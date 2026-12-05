@@ -1,0 +1,498 @@
+import { ScrollView } from "std-widgets.slint";
+// DEweg Material 3 UI (Pixel style). All motion animates opacity/transform only.
+export struct SectionItem { key: string, title: string, source: string, total: int, mastered: int, due: int, streak: int }
+export struct GroupItem { id: string, de: string, fa: string, emoji: string, total: int, done: int, due: int }
+export struct WordItem { id: string, word: string, meaning: string, extra: string, beispiel: string, tarjomeh: string, status: string, article-class: int }
+export struct OptionItem { text: string, state: int }
+
+export global Theme {
+    in-out property <bool> dark: false;
+    out property <color> background: dark ? #111318 : #f7f9fc;
+    out property <color> surface-low: dark ? #1e2126 : #f0f4f9;
+    out property <color> surface: dark ? #262a31 : #e9eef5;
+    out property <color> surface-high: dark ? #333842 : #dde5ee;
+    out property <color> on-surface: dark ? #e2e2e6 : #191c1e;
+    out property <color> on-variant: dark ? #c4c6cf : #42474e;
+    out property <color> outline: dark ? #44474f : #c2c7cf;
+    out property <color> primary: dark ? #a8c7fa : #0b57d0;
+    out property <color> on-primary: dark ? #062e6f : #ffffff;
+    out property <color> primary-container: dark ? #0842a0 : #d3e3fd;
+    out property <color> on-primary-container: dark ? #d3e3fd : #041e49;
+    out property <color> secondary-container: dark ? #004a77 : #c2e7ff;
+    out property <color> on-secondary-container: dark ? #c2e7ff : #001d35;
+    out property <color> error: dark ? #f2b8b5 : #b3261e;
+    out property <color> error-container: dark ? #8c1d18 : #f9dedc;
+    out property <color> on-error-container: dark ? #f9dedc : #410e0b;
+    out property <color> positive: dark ? #7dd88f : #146c2e;
+    out property <color> positive-container: dark ? #0f5223 : #c4eed0;
+    out property <color> on-positive-container: dark ? #c4eed0 : #072711;
+    out property <color> art-der: dark ? #a8c7fa : #0b57d0;
+    out property <color> art-die: dark ? #f2b8b5 : #b3261e;
+    out property <color> art-das: dark ? #7dd88f : #146c2e;
+}
+
+component FilledButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 48px;
+    border-radius: 24px;
+    background: Theme.primary;
+    opacity: enabled ? 1 : 0.5;
+    transform-scale-x: touch.pressed ? 0.97 : 1;
+    transform-scale-y: touch.pressed ? 0.97 : 1;
+    animate transform-scale-x, transform-scale-y { duration: 90ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    animate background { duration: 160ms; }
+    Rectangle {
+        border-radius: 24px;
+        background: Theme.on-primary;
+        opacity: touch.pressed ? 0.14 : (touch.has-hover ? 0.08 : 0);
+        animate opacity { duration: 120ms; }
+    }
+    Text { text: root.text; color: Theme.on-primary; font-size: 15px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+    touch := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+component TonalButton inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    height: 44px;
+    border-radius: 22px;
+    background: Theme.surface-high;
+    transform-scale-x: touch.pressed ? 0.97 : 1;
+    transform-scale-y: touch.pressed ? 0.97 : 1;
+    animate transform-scale-x, transform-scale-y { duration: 90ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    Rectangle {
+        border-radius: 22px;
+        background: Theme.primary;
+        opacity: touch.pressed ? 0.14 : (touch.has-hover ? 0.08 : 0);
+        animate opacity { duration: 120ms; }
+    }
+    Text { text: root.text; color: Theme.primary; font-size: 14px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+component GradeButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> positive: true;
+    callback clicked;
+    height: 56px;
+    border-radius: 28px;
+    background: positive ? Theme.primary : Theme.error-container;
+    transform-scale-x: touch.pressed ? 0.96 : 1;
+    transform-scale-y: touch.pressed ? 0.96 : 1;
+    animate transform-scale-x, transform-scale-y { duration: 90ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    Text { text: root.text; color: positive ? Theme.on-primary : Theme.on-error-container; font-size: 16px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> active: false;
+    callback clicked;
+    height: 36px;
+    border-radius: 18px;
+    background: active ? Theme.secondary-container : transparent;
+    border-width: active ? 0px : 1px;
+    border-color: Theme.outline;
+    animate background { duration: 160ms; }
+    transform-scale-x: touch.pressed ? 0.96 : 1;
+    animate transform-scale-x { duration: 90ms; }
+    Text { text: root.text; color: active ? Theme.on-secondary-container : Theme.on-variant; font-size: 13px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+component ProgressBar inherits Rectangle {
+    in property <float> value: 0; // 0..1
+    height: 8px;
+    border-radius: 4px;
+    background: Theme.surface-high;
+    Rectangle {
+        x: 0; y: 0; height: 8px; border-radius: 4px;
+        width: parent.width * Math.max(0, Math.min(1, root.value));
+        background: Theme.primary;
+        animate width { duration: 300ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    }
+}
+
+component SectionCard inherits Rectangle {
+    in property <SectionItem> item;
+    callback clicked;
+    border-radius: 28px;
+    background: Theme.surface-low;
+    transform-scale-x: touch.pressed ? 0.985 : 1;
+    transform-scale-y: touch.pressed ? 0.985 : 1;
+    animate transform-scale-x, transform-scale-y { duration: 110ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    VerticalLayout {
+        padding: 20px; spacing: 8px;
+        HorizontalLayout {
+            alignment: space-between;
+            Text { text: item.title; color: Theme.on-surface; font-size: 18px; font-weight: 800; }
+            Rectangle {
+                width: 52px; height: 28px; border-radius: 14px; background: Theme.primary-container;
+                Text { text: item.key; color: Theme.on-primary-container; font-weight: 800; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+        Text { text: item.source; color: Theme.on-variant; font-size: 13px; wrap: word-wrap; }
+        Text { text: item.total + " واژه · " + item.mastered + " تسلط · " + item.due + " مرور امروز · استریک " + item.streak; color: Theme.on-variant; font-size: 12px; wrap: word-wrap; }
+        ProgressBar { value: item.total > 0 ? item.mastered * 1.0 / item.total : 0; }
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+component GroupCard inherits Rectangle {
+    in property <GroupItem> item;
+    callback clicked;
+    border-radius: 24px;
+    background: Theme.surface-low;
+    transform-scale-x: touch.pressed ? 0.985 : 1;
+    transform-scale-y: touch.pressed ? 0.985 : 1;
+    animate transform-scale-x, transform-scale-y { duration: 110ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+    VerticalLayout {
+        padding: 16px; spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: item.emoji; font-size: 20px; }
+            VerticalLayout {
+                Text { text: item.de; color: Theme.on-surface; font-size: 15px; font-weight: 700; wrap: word-wrap; }
+                Text { text: item.fa; color: Theme.on-variant; font-size: 12px; wrap: word-wrap; }
+            }
+            if item.due > 0: Rectangle {
+                width: 34px; height: 22px; border-radius: 11px; background: Theme.error-container;
+                Text { text: item.due; color: Theme.on-error-container; font-size: 11px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+        ProgressBar { value: item.total > 0 ? item.done * 1.0 / item.total : 0; }
+        Text { text: item.done + " / " + item.total; color: Theme.on-variant; font-size: 11px; }
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+component QuizOption inherits Rectangle {
+    in property <OptionItem> item;
+    in property <bool> ltr: true;
+    callback clicked;
+    height: 54px;
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: item.state == 1 ? Theme.positive : (item.state == 2 ? Theme.error : Theme.outline);
+    background: item.state == 1 ? Theme.positive-container : (item.state == 2 ? Theme.error-container : Theme.surface-low);
+    animate background, border-color { duration: 160ms; }
+    transform-scale-x: touch.pressed ? 0.985 : 1;
+    animate transform-scale-x { duration: 90ms; }
+    Text {
+        x: 14px; width: parent.width - 28px;
+        text: item.text;
+        color: item.state == 1 ? Theme.on-positive-container : (item.state == 2 ? Theme.on-error-container : Theme.on-surface);
+        font-size: 15px; font-weight: 600; wrap: word-wrap; vertical-alignment: center;
+        horizontal-alignment: ltr ? left : right;
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <int> badge: 0;
+    callback clicked;
+    height: 58px;
+    VerticalLayout {
+        alignment: center; spacing: 2px;
+        Rectangle {
+            width: 56px; height: 30px; border-radius: 15px;
+            background: active ? Theme.secondary-container : transparent;
+            animate background { duration: 200ms; }
+            Text { text: root.label; color: active ? Theme.on-secondary-container : Theme.on-variant; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            if badge > 0: Rectangle {
+                x: 40px; y: -3px; width: 18px; height: 18px; border-radius: 9px; background: Theme.error;
+                Text { text: badge; color: white; font-size: 10px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component MainWindow inherits Window {
+    title: "DEweg";
+    background: Theme.background;
+    preferred-width: 420px;
+    preferred-height: 800px;
+
+    in-out property <int> screen: 0; // 0 picker, 1 home, 2 group, 3 review
+    in-out property <int> tab: 0; // 0 flashcards, 1 quiz, 2 list
+    in property <[SectionItem]> sections;
+    in property <[GroupItem]> groups;
+    in property <[WordItem]> words;
+    in property <[OptionItem]> options;
+    in property <string> home-title: "";
+    in property <string> home-subtitle: "";
+    in property <string> group-title: "";
+    in property <string> group-subtitle: "";
+    in property <string> stats-line: "";
+    in property <float> mastery: 0;
+    in property <int> review-due: 0;
+    in property <string> fc-meta: "";
+    in property <string> fc-word: "";
+    in property <string> fc-meaning: "";
+    in property <string> fc-extra: "";
+    in property <string> fc-beispiel: "";
+    in property <string> fc-tarjom: "";
+    in property <bool> fc-flipped: false;
+    in property <int> fc-article-class: 0;
+    in property <string> q-prompt: "";
+    in property <string> q-progress: "";
+    in property <string> q-feedback: "";
+    in property <bool> q-answered: false;
+    in property <bool> q-ltr: true;
+    in property <bool> quiz-done: false;
+    in property <string> quiz-result: "";
+    in property <string> search-text: "";
+
+    callback open-section(int);
+    callback open-group(string);
+    callback nav(int);
+    callback set-tab(int);
+    callback flip();
+    callback grade(bool);
+    callback speak(int);
+    callback quiz-answer(int);
+    callback quiz-next();
+    callback quiz-restart();
+    callback review-start();
+    callback back();
+    callback search(string);
+    callback toggle-dark();
+
+    VerticalLayout {
+        // Top app bar
+        Rectangle {
+            height: 62px; background: Theme.surface-low;
+            HorizontalLayout {
+                padding-left: 16px; padding-right: 16px; spacing: 8px;
+                Text { text: "DEweg"; color: Theme.on-surface; font-size: 21px; font-weight: 800; vertical-alignment: center; }
+                Rectangle { }
+                TonalButton { width: 96px; text: Theme.dark ? "روشن" : "تیره"; clicked => { root.toggle-dark(); } }
+                if screen != 0: TonalButton { width: 92px; text: "بازگشت"; clicked => { root.back(); } }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            // Picker
+            Rectangle {
+                visible: screen == 0;
+                opacity: screen == 0 ? 1 : 0;
+                animate opacity { duration: 220ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
+                VerticalLayout {
+                    padding: 16px; spacing: 12px;
+                    Text { text: "کدام بخش را می‌خوانی؟"; color: Theme.on-surface; font-size: 22px; font-weight: 800; }
+                    Text { text: "پیشرفت، استریک و مرور هر بخش جدا ذخیره می‌شود."; color: Theme.on-variant; font-size: 13px; wrap: word-wrap; }
+                    for item[i] in sections: SectionCard {
+                        item: item;
+                        clicked => { root.open-section(i); }
+                    }
+                }
+            }
+            // Home
+            Rectangle {
+                visible: screen == 1;
+                opacity: screen == 1 ? 1 : 0;
+                animate opacity { duration: 220ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
+                VerticalLayout {
+                    padding: 16px; spacing: 12px;
+                    Text { text: home-title; color: Theme.on-surface; font-size: 20px; font-weight: 800; wrap: word-wrap; }
+                    Text { text: home-subtitle; color: Theme.on-variant; font-size: 12px; wrap: word-wrap; }
+                    Rectangle {
+                        border-radius: 24px; background: Theme.surface-low;
+                        VerticalLayout {
+                            padding: 16px; spacing: 8px;
+                            Text { text: stats-line; color: Theme.on-surface; font-size: 14px; wrap: word-wrap; }
+                            ProgressBar { value: mastery; }
+                            FilledButton { text: "شروع مرور امروز (" + review-due + " واژه)"; clicked => { root.review-start(); } }
+                        }
+                    }
+                    Rectangle {
+                        height: 48px; border-radius: 24px; background: Theme.surface;
+                        TextInput {
+                            x: 16px; width: parent.width - 32px;
+                            text: search-text;
+                            color: Theme.on-surface; font-size: 15px;
+                            edited => { root.search(self.text); }
+                        }
+                    }
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 10px;
+                            for item in groups: GroupCard {
+                                item: item;
+                                clicked => { root.open-group(item.id); }
+                            }
+                            for w in words: Rectangle {
+                                border-radius: 20px; background: Theme.surface-low;
+                                VerticalLayout {
+                                    padding: 14px; spacing: 4px;
+                                    Text { text: w.word; color: w.article-class == 1 ? Theme.art-der : (w.article-class == 2 ? Theme.art-die : (w.article-class == 3 ? Theme.art-das : Theme.on-surface)); font-size: 16px; font-weight: 800; }
+                                    Text { text: w.meaning; color: Theme.on-variant; font-size: 13px; wrap: word-wrap; }
+                                    if w.extra != "": Text { text: w.extra; color: Theme.on-variant; font-size: 12px; }
+                                    Text { text: w.beispiel; color: Theme.on-surface; font-size: 13px; wrap: word-wrap; }
+                                    Text { text: w.tarjomeh; color: Theme.on-variant; font-size: 13px; wrap: word-wrap; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // Group
+            Rectangle {
+                visible: screen == 2;
+                opacity: screen == 2 ? 1 : 0;
+                animate opacity { duration: 220ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
+                VerticalLayout {
+                    padding: 16px; spacing: 12px;
+                    Text { text: group-title; color: Theme.on-surface; font-size: 19px; font-weight: 800; wrap: word-wrap; }
+                    Text { text: group-subtitle; color: Theme.on-variant; font-size: 12px; wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Chip { text: "فلش‌کارت"; active: tab == 0; clicked => { root.set-tab(0); } }
+                        Chip { text: "کوییز"; active: tab == 1; clicked => { root.set-tab(1); } }
+                        Chip { text: "فهرست"; active: tab == 2; clicked => { root.set-tab(2); } }
+                    }
+                    if tab == 0: VerticalLayout {
+                        spacing: 12px; vertical-stretch: 1;
+                        Text { text: fc-meta; color: Theme.on-variant; font-size: 12px; }
+                        Rectangle {
+                            vertical-stretch: 1; min-height: 300px;
+                            border-radius: 32px; background: Theme.surface-low;
+                            Rectangle {
+                                opacity: fc-flipped ? 0 : 1;
+                                animate opacity { duration: 180ms; }
+                                VerticalLayout {
+                                    alignment: center; spacing: 14px; padding: 20px;
+                                    Text { text: fc-word; color: fc-article-class == 1 ? Theme.art-der : (fc-article-class == 2 ? Theme.art-die : (fc-article-class == 3 ? Theme.art-das : Theme.on-surface)); font-size: 34px; font-weight: 800; horizontal-alignment: center; wrap: word-wrap; }
+                                    TonalButton { text: "تلفظ آلمانی"; clicked => { root.speak(0); } }
+                                    Text { text: "برای دیدن معنی روی کارت بزن"; color: Theme.on-variant; font-size: 12px; horizontal-alignment: center; }
+                                }
+                            }
+                            Rectangle {
+                                opacity: fc-flipped ? 1 : 0;
+                                animate opacity { duration: 180ms; }
+                                VerticalLayout {
+                                    alignment: center; spacing: 10px; padding: 20px;
+                                    Text { text: fc-word; color: Theme.on-surface; font-size: 24px; font-weight: 800; horizontal-alignment: center; wrap: word-wrap; }
+                                    Text { text: fc-meaning; color: Theme.on-surface; font-size: 17px; font-weight: 700; horizontal-alignment: center; wrap: word-wrap; }
+                                    if fc-extra != "": Text { text: fc-extra; color: Theme.on-variant; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
+                                    Text { text: fc-beispiel; color: Theme.on-surface; font-size: 14px; horizontal-alignment: center; wrap: word-wrap; }
+                                    Text { text: fc-tarjom; color: Theme.on-variant; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
+                                    TonalButton { text: "تلفظ جمله"; clicked => { root.speak(1); } }
+                                }
+                            }
+                            TouchArea { clicked => { root.flip(); } }
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            GradeButton { horizontal-stretch: 1; text: "بلدم"; positive: true; clicked => { root.grade(true); } }
+                            GradeButton { horizontal-stretch: 1; text: "بلد نیستم"; positive: false; clicked => { root.grade(false); } }
+                        }
+                    }
+                    if tab == 1: VerticalLayout {
+                        spacing: 12px;
+                        if !quiz-done: VerticalLayout {
+                            spacing: 12px;
+                            Text { text: q-progress; color: Theme.on-variant; font-size: 12px; }
+                            Rectangle {
+                                border-radius: 24px; background: Theme.surface-low;
+                                Text { x: 16px; width: parent.width - 32px; text: q-prompt; color: Theme.on-surface; font-size: 17px; font-weight: 700; wrap: word-wrap; vertical-alignment: center; }
+                            }
+                            for opt[i] in options: QuizOption {
+                                item: opt; ltr: q-ltr;
+                                clicked => { root.quiz-answer(i); }
+                            }
+                            if q-answered: VerticalLayout {
+                                spacing: 10px;
+                                Text { text: q-feedback; color: Theme.on-surface; font-size: 14px; wrap: word-wrap; }
+                                FilledButton { text: "سؤال بعدی"; clicked => { root.quiz-next(); } }
+                            }
+                        }
+                        if quiz-done: VerticalLayout {
+                            spacing: 12px; alignment: center;
+                            Text { text: quiz-result; color: Theme.on-surface; font-size: 17px; font-weight: 700; horizontal-alignment: center; wrap: word-wrap; }
+                            FilledButton { text: "کوییز دوباره"; clicked => { root.quiz-restart(); } }
+                        }
+                    }
+                    if tab == 2: ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 10px;
+                            for w in words: Rectangle {
+                                border-radius: 20px; background: Theme.surface-low;
+                                VerticalLayout {
+                                    padding: 14px; spacing: 4px;
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        Text { text: w.word; color: w.article-class == 1 ? Theme.art-der : (w.article-class == 2 ? Theme.art-die : (w.article-class == 3 ? Theme.art-das : Theme.on-surface)); font-size: 16px; font-weight: 800; }
+                                        Text { text: w.status; color: Theme.on-variant; font-size: 11px; }
+                                    }
+                                    Text { text: w.meaning; color: Theme.on-variant; font-size: 13px; wrap: word-wrap; }
+                                    if w.extra != "": Text { text: w.extra; color: Theme.on-variant; font-size: 12px; }
+                                    Text { text: w.beispiel; color: Theme.on-surface; font-size: 13px; wrap: word-wrap; }
+                                    Text { text: w.tarjomeh; color: Theme.on-variant; font-size: 13px; wrap: word-wrap; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // Review reuses flashcard area
+            Rectangle {
+                visible: screen == 3;
+                opacity: screen == 3 ? 1 : 0;
+                animate opacity { duration: 220ms; easing: cubic-bezier(0.05, 0.7, 0.1, 1); }
+                VerticalLayout {
+                    padding: 16px; spacing: 12px;
+                    Text { text: "مرور امروز"; color: Theme.on-surface; font-size: 20px; font-weight: 800; }
+                    Text { text: fc-meta; color: Theme.on-variant; font-size: 12px; }
+                    Rectangle {
+                        vertical-stretch: 1; min-height: 300px;
+                        border-radius: 32px; background: Theme.surface-low;
+                        Rectangle {
+                            opacity: fc-flipped ? 0 : 1;
+                            animate opacity { duration: 180ms; }
+                            VerticalLayout {
+                                alignment: center; spacing: 14px; padding: 20px;
+                                Text { text: fc-word; color: Theme.on-surface; font-size: 32px; font-weight: 800; horizontal-alignment: center; wrap: word-wrap; }
+                                TonalButton { text: "تلفظ آلمانی"; clicked => { root.speak(0); } }
+                            }
+                        }
+                        Rectangle {
+                            opacity: fc-flipped ? 1 : 0;
+                            animate opacity { duration: 180ms; }
+                            VerticalLayout {
+                                alignment: center; spacing: 10px; padding: 20px;
+                                Text { text: fc-meaning; color: Theme.on-surface; font-size: 17px; font-weight: 700; horizontal-alignment: center; wrap: word-wrap; }
+                                Text { text: fc-beispiel; color: Theme.on-surface; font-size: 14px; horizontal-alignment: center; wrap: word-wrap; }
+                                Text { text: fc-tarjom; color: Theme.on-variant; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
+                            }
+                        }
+                        TouchArea { clicked => { root.flip(); } }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        GradeButton { horizontal-stretch: 1; text: "بلدم"; positive: true; clicked => { root.grade(true); } }
+                        GradeButton { horizontal-stretch: 1; text: "بلد نیستم"; positive: false; clicked => { root.grade(false); } }
+                    }
+                }
+            }
+        }
+
+        // Bottom navigation
+        Rectangle {
+            height: 66px; background: Theme.surface;
+            HorizontalLayout {
+                NavItem { horizontal-stretch: 1; label: "بخش‌ها"; active: screen == 0; clicked => { root.nav(0); } }
+                NavItem { horizontal-stretch: 1; label: "واژه‌ها"; active: screen == 1 || screen == 2; clicked => { root.nav(1); } }
+                NavItem { horizontal-stretch: 1; label: "مرور"; active: screen == 3; badge: review-due; clicked => { root.nav(2); } }
+            }
+        }
+    }
+}
