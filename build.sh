@@ -34,7 +34,7 @@ echo "== aapt2 link =="
   -A app/src/main/assets \
   --java "$OUT/gen" \
   --min-sdk-version 26 --target-sdk-version 34 \
-  --version-code 2 --version-name 1.1
+  --version-code 3 --version-name 1.2
 
 echo "== javac =="
 find app/src/main/java "$OUT/gen" -name '*.java' > "$OUT/sources.txt"
@@ -61,6 +61,6 @@ if [ ! -f deweg-debug.keystore ]; then
     -dname "CN=DEweg Debug, O=DEweg, C=DE" >/dev/null 2>&1
 fi
 "$BT/apksigner" sign --ks deweg-debug.keystore --ks-pass pass:android --key-pass pass:android \
-  --out "$OUT/deweg-android-v1.1.apk" "$OUT/app-aligned.apk"
-"$BT/apksigner" verify "$OUT/deweg-android-v1.1.apk"
-echo "APK: $OUT/deweg-android-v1.1.apk"
+  --out "$OUT/deweg-android-v1.2.apk" "$OUT/app-aligned.apk"
+"$BT/apksigner" verify "$OUT/deweg-android-v1.2.apk"
+echo "APK: $OUT/deweg-android-v1.2.apk"

@@ -13,7 +13,7 @@
 
 ## نصب
 
-فایل `deweg-android-v1.1.apk` را روی گوشی باز کن و نصب کن (اندروید ۸ به بالا).
+فایل `deweg-android-v1.2.apk` را روی گوشی باز کن و نصب کن (اندروید ۸ به بالا).
 برای تلفظ درست آلمانی، یک بار صدای آلمانی گوشی را نصب کن:
 Settings ← System ← Languages ← Text-to-speech output ← Google speech engine ← Install voice data ← German
 
@@ -27,11 +27,16 @@ Settings ← System ← Languages ← Text-to-speech output ← Google speech en
 bash build.sh
 ```
 
-خروجی: `build/deweg-android-v1.1.apk`
+خروجی: `build/deweg-android-v1.2.apk`
 کلید امضای دیباگ (`deweg-debug.keystore`) داخل پروژه هست تا نسخه‌های بعدی روی نسخه‌ی قبلی نصب شوند؛ آن را حذف نکن.
 
 محتوای وب داخل `app/src/main/assets/www/` است؛ برای به‌روزرسانی اپ، فایل‌های وب را آن‌جا جایگزین کن و دوباره بساز.
 همین کار با GitHub Actions هم خودکار انجام می‌شود (`.github/workflows/build-apk.yml`).
+
+## تغییرات نسخه‌ی ۱٫۲
+
+- رابط کاربری از پایه با سبک Material 3 گوشی‌های پیکسل بازطراحی شد: نوار ناوبری پایین، دکمه‌های قرصی، تب‌های متریال، کارت‌های گرد و انیمیشن‌های سبک (فقط transform/opacity) با حالت تیره‌ی خودکار.
+- کارت معرفی سازنده از صفحه‌ی اصلی حذف شد (ذکر منبع در NOTICE.md باقی است).
 
 ## تغییرات نسخه‌ی ۱٫۱
 
