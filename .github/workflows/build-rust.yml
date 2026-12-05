@@ -1,0 +1,45 @@
+name: Build DEweg Rust APK
+
+on:
+  push:
+    paths:
+      - 'rust/**'
+      - '.github/workflows/build-rust.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: rust-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Set up Android SDK and NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "ndk;26.3.11579264"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
+      - name: Install cargo-apk
+        run: cargo install cargo-apk --locked
+      - name: Test core
+        working-directory: rust
+        run: cargo test -p deweg-core
+      - name: Build APK
+        working-directory: rust/app
+        run: |
+          cp ../../deweg-debug.keystore ../deweg-debug.keystore
+          cargo apk build --release
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: deweg-rust-apk
+          path: rust/target/release/apk/*.apk
+          if-no-files-found: error
