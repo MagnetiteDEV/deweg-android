@@ -289,7 +289,7 @@ private fun HomeScreen(storeJson: String, today: Long, onSection: (SectionInfo) 
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(sec.title, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        if (sec.due > 0) {
+                        if (sec.due > 0u) {
                             Text(
                                 "${faDigits(sec.due.toInt())} مرور",
                                 color = MaterialTheme.colorScheme.primary,
@@ -305,7 +305,7 @@ private fun HomeScreen(storeJson: String, today: Long, onSection: (SectionInfo) 
                     Spacer(Modifier.height(10.dp))
                     val done = sec.mastered.toFloat()
                     LinearProgressIndicator(
-                        progress = { if (sec.wordCount > 0) done / sec.wordCount else 0f },
+                        progress = { if (sec.wordCount > 0u) done / sec.wordCount.toFloat() else 0f },
                         modifier = Modifier.fillMaxWidth().height(8.dp),
                     )
                     Spacer(Modifier.height(6.dp))
