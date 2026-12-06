@@ -7,6 +7,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,6 +49,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -59,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -106,6 +110,55 @@ private val DarkColors = darkColorScheme(
     onSurfaceVariant = Color(0xFFB8B2A4),
     error = Color(0xFFF2B8B5),
 )
+
+// Liquid-glass tokens: translucent surfaces over a static gradient backdrop.
+// No backdrop blur is used, so scrolling and animations stay cheap.
+@Composable
+private fun glassSurface(alpha: Float = 0.58f): Color =
+    MaterialTheme.colorScheme.surface.copy(alpha = alpha)
+
+@Composable
+private fun glassBorder(): BorderStroke {
+    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val top = if (dark) 0.45f else 0.9f
+    return BorderStroke(
+        1.dp,
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = top),
+                Color.White.copy(alpha = 0.16f),
+                Color.White.copy(alpha = top * 0.55f),
+            ),
+        ),
+    )
+}
+
+@Composable
+private fun GlassBackdrop() {
+    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val base = if (dark) {
+        Brush.verticalGradient(listOf(Color(0xFF101613), Color(0xFF0C100E), Color(0xFF141210)))
+    } else {
+        Brush.verticalGradient(listOf(Color(0xFFF3F7F0), Color(0xFFF7F5F0), Color(0xFFF4EEE3)))
+    }
+    val glowA = if (dark) Color(0xFF2E7D5B).copy(alpha = 0.30f) else Color(0xFF7FC8A4).copy(alpha = 0.38f)
+    val glowB = if (dark) Color(0xFF8A6D3B).copy(alpha = 0.24f) else Color(0xFFF2C879).copy(alpha = 0.34f)
+    val glowC = if (dark) Color(0xFF3B5B8A).copy(alpha = 0.20f) else Color(0xFF9DB8E8).copy(alpha = 0.28f)
+    Box(modifier = Modifier.fillMaxSize().background(base)) {
+        Box(
+            modifier = Modifier.size(340.dp).align(Alignment.TopStart)
+                .background(Brush.radialGradient(listOf(glowA, Color.Transparent))),
+        )
+        Box(
+            modifier = Modifier.size(300.dp).align(Alignment.CenterEnd)
+                .background(Brush.radialGradient(listOf(glowB, Color.Transparent))),
+        )
+        Box(
+            modifier = Modifier.size(280.dp).align(Alignment.BottomStart)
+                .background(Brush.radialGradient(listOf(glowC, Color.Transparent))),
+        )
+    }
+}
 
 private fun faDigits(n: Int): String =
     n.toString().map { c -> if (c.isDigit()) "۰۱۲۳۴۵۶۷۸۹"[c - '0'] else c }.joinToString("")
@@ -179,9 +232,13 @@ private fun App() {
         }
     }
 
-    Scaffold(
+    Box(modifier = Modifier.fillMaxSize()) {
+        GlassBackdrop()
+        Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = glassSurface(0.55f)),
                 title = {
                     Text(
                         when (val s = screen) {
@@ -214,7 +271,7 @@ private fun App() {
             )
         },
         bottomBar = {
-            NavigationBar {
+            NavigationBar(containerColor = glassSurface(0.62f), tonalElevation = 0.dp) {
                 NavigationBarItem(
                     selected = screen is Screen.Home || screen is Screen.Groups || screen is Screen.Words,
                     onClick = { screen = Screen.Home },
@@ -256,6 +313,7 @@ private fun App() {
                 }
             }
         }
+        }
     }
 }
 
@@ -278,9 +336,10 @@ private fun HomeScreen(storeJson: String, today: Long, onSection: (SectionInfo) 
         items(list, key = { it.key }) { sec ->
             Card(
                 modifier = Modifier.fillMaxWidth().clickable { onSection(sec) },
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                shape = RoundedCornerShape(26.dp),
+                colors = CardDefaults.cardColors(containerColor = glassSurface()),
+                border = glassBorder(),
+                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
@@ -312,6 +371,7 @@ private fun HomeScreen(storeJson: String, today: Long, onSection: (SectionInfo) 
                     LinearProgressIndicator(
                         progress = { animatedProgress },
                         modifier = Modifier.fillMaxWidth().height(8.dp),
+                        trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -335,7 +395,10 @@ private fun GroupsScreen(section: SectionInfo, storeJson: String, onGroup: (Grou
         items(list, key = { it.id }) { g ->
             Card(
                 modifier = Modifier.fillMaxWidth().clickable { onGroup(g) },
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = glassSurface()),
+                border = glassBorder(),
+                elevation = CardDefaults.cardElevation(defaultElevation = 5.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -380,8 +443,8 @@ private fun WordsScreen(
     }
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = onCards, modifier = Modifier.weight(1f)) { Text("فلش‌کارت") }
-            OutlinedButton(onClick = onQuiz, modifier = Modifier.weight(1f)) { Text("آزمون") }
+            Button(onClick = onCards, modifier = Modifier.weight(1f), shape = RoundedCornerShape(18.dp)) { Text("فلش‌کارت") }
+            OutlinedButton(onClick = onQuiz, modifier = Modifier.weight(1f), shape = RoundedCornerShape(18.dp), border = glassBorder()) { Text("آزمون") }
         }
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
@@ -391,14 +454,17 @@ private fun WordsScreen(
             placeholder = { Text("جست‌وجوی واژه") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             singleLine = true,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(20.dp),
         )
         Spacer(Modifier.height(12.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(list, key = { it.id }) { w ->
                 Card(
                     modifier = Modifier.fillMaxWidth().clickable { selected = w },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = glassSurface()),
+                    border = glassBorder(),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -485,8 +551,12 @@ private fun CardsScreen(items: List<WordInfo>, speak: (String) -> Unit, onGrade:
             modifier = Modifier.fillMaxWidth().height(300.dp)
                 .graphicsLayer { rotationY = rotation; cameraDistance = 12f * density }
                 .clickable { flipped = !flipped },
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            shape = RoundedCornerShape(30.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+            ),
+            border = glassBorder(),
+            elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
         ) {
             Box(modifier = Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
                 if (rotation < 90f) {
@@ -525,14 +595,14 @@ private fun CardsScreen(items: List<WordInfo>, speak: (String) -> Unit, onGrade:
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
                 onClick = { onGrade(w, false); index++; flipped = false },
-                modifier = Modifier.weight(1f).height(52.dp),
+                modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(18.dp),
             ) {
                 Icon(Icons.Filled.Close, contentDescription = null)
                 Text(" بلد نیستم")
             }
             Button(
                 onClick = { onGrade(w, true); index++; flipped = false },
-                modifier = Modifier.weight(1f).height(52.dp),
+                modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(18.dp),
             ) {
                 Icon(Icons.Filled.Check, contentDescription = null)
                 Text(" بلدم")
@@ -578,10 +648,10 @@ private fun QuizScreen(section: SectionInfo, group: GroupInfo, onAnswer: (String
             val isPicked = picked == i
             val isCorrect = i == q.correctIndex.toInt()
             val container = when {
-                picked == null -> MaterialTheme.colorScheme.surface
-                isCorrect -> MaterialTheme.colorScheme.primaryContainer
-                isPicked -> MaterialTheme.colorScheme.errorContainer
-                else -> MaterialTheme.colorScheme.surface
+                picked == null -> glassSurface()
+                isCorrect -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
+                isPicked -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f)
+                else -> glassSurface()
             }
             Card(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
@@ -591,8 +661,10 @@ private fun QuizScreen(section: SectionInfo, group: GroupInfo, onAnswer: (String
                         if (ok) score++
                         onAnswer(q.wordId, ok)
                     },
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = container),
+                border = glassBorder(),
+                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
             ) {
                 if (q.ltrOptions) {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -607,7 +679,7 @@ private fun QuizScreen(section: SectionInfo, group: GroupInfo, onAnswer: (String
             Spacer(Modifier.height(16.dp))
             Button(
                 onClick = { index++; picked = null },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
+                modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(18.dp),
             ) { Text("پرسش بعدی") }
         }
     }
@@ -652,8 +724,12 @@ private fun ReviewScreen(
         Spacer(Modifier.height(16.dp))
         Card(
             modifier = Modifier.fillMaxWidth().height(280.dp).clickable { flipped = !flipped },
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            shape = RoundedCornerShape(30.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+            ),
+            border = glassBorder(),
+            elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
         ) {
             Box(modifier = Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
                 if (!flipped) {
@@ -675,11 +751,11 @@ private fun ReviewScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
                 onClick = { onGrade(sec, w, false); index++; flipped = false },
-                modifier = Modifier.weight(1f).height(52.dp),
+                modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(18.dp),
             ) { Text("بلد نیستم") }
             Button(
                 onClick = { onGrade(sec, w, true); index++; flipped = false },
-                modifier = Modifier.weight(1f).height(52.dp),
+                modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(18.dp),
             ) { Text("بلدم") }
         }
     }
