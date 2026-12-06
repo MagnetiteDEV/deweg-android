@@ -275,7 +275,7 @@ private fun HomeScreen(storeJson: String, today: Long, onSection: (SectionInfo) 
             )
             Spacer(Modifier.height(8.dp))
         }
-        items(list) { sec ->
+        items(list, key = { it.key }) { sec ->
             Card(
                 modifier = Modifier.fillMaxWidth().clickable { onSection(sec) },
                 shape = RoundedCornerShape(20.dp),
@@ -304,8 +304,13 @@ private fun HomeScreen(storeJson: String, today: Long, onSection: (SectionInfo) 
                     )
                     Spacer(Modifier.height(10.dp))
                     val done = sec.mastered.toFloat()
+                    val animatedProgress by animateFloatAsState(
+                        targetValue = if (sec.wordCount > 0u) done / sec.wordCount.toFloat() else 0f,
+                        animationSpec = tween(500),
+                        label = "progress",
+                    )
                     LinearProgressIndicator(
-                        progress = { if (sec.wordCount > 0u) done / sec.wordCount.toFloat() else 0f },
+                        progress = { animatedProgress },
                         modifier = Modifier.fillMaxWidth().height(8.dp),
                     )
                     Spacer(Modifier.height(6.dp))
@@ -327,7 +332,7 @@ private fun GroupsScreen(section: SectionInfo, storeJson: String, onGroup: (Grou
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(list) { g ->
+        items(list, key = { it.id }) { g ->
             Card(
                 modifier = Modifier.fillMaxWidth().clickable { onGroup(g) },
                 shape = RoundedCornerShape(16.dp),
@@ -390,7 +395,7 @@ private fun WordsScreen(
         )
         Spacer(Modifier.height(12.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(list) { w ->
+            items(list, key = { it.id }) { w ->
                 Card(
                     modifier = Modifier.fillMaxWidth().clickable { selected = w },
                     shape = RoundedCornerShape(14.dp),
@@ -467,7 +472,7 @@ private fun CardsScreen(items: List<WordInfo>, speak: (String) -> Unit, onGrade:
     val w = items[index]
     val rotation by animateFloatAsState(
         targetValue = if (flipped) 180f else 0f,
-        animationSpec = tween(350),
+        animationSpec = tween(220),
         label = "flip",
     )
     Column(
