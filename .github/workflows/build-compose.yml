@@ -11,6 +11,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -24,8 +26,13 @@ jobs:
         working-directory: compose
         run: gradle assembleRelease --stacktrace
       - name: Rename APK
-        run: cp compose/app/build/outputs/apk/release/app-release.apk deweg-compose-v3.0.0.apk
+        run: cp compose/app/build/outputs/apk/release/app-release.apk deweg-compose-v3.1.0.apk
       - uses: actions/upload-artifact@v4
         with:
           name: deweg-compose-apk
-          path: deweg-compose-v3.0.0.apk
+          path: deweg-compose-v3.1.0.apk
+      - name: Publish APK to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create compose-v3.1.0 deweg-compose-v3.1.0.apk --title "DEweg Compose v3.1.0" --notes "Liquid-glass visual redesign. Release build, debug signing." || gh release upload compose-v3.1.0 deweg-compose-v3.1.0.apk --clobber
