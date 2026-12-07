@@ -3,7 +3,7 @@
 pub mod json;
 
 use json::Json;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug)]
 pub struct Word {
@@ -55,6 +55,9 @@ const PRACTICAL_A1_JSON: &str = include_str!("../../../data/practical-a1.json");
 const PRACTICAL_A2_JSON: &str = include_str!("../../../data/practical-a2.json");
 const PRACTICAL_B1_JSON: &str = include_str!("../../../data/practical-b1.json");
 const PRACTICAL_B2_JSON: &str = include_str!("../../../data/practical-b2.json");
+const STARTEN_WIR_A1_JSON: &str = include_str!("../../../data/starten-wir-a1.json");
+const STARTEN_WIR_A2_JSON: &str = include_str!("../../../data/starten-wir-a2.json");
+const STARTEN_WIR_B1_JSON: &str = include_str!("../../../data/starten-wir-b1.json");
 
 fn jstr(v: Option<&Json>) -> String {
     v.map(|x| x.as_str().to_string()).unwrap_or_default()
@@ -222,6 +225,53 @@ pub fn load_data() -> Data {
         append_practical(&mut sec, pack.0, pack.1, &mut errors);
         sections.push(sec);
     }
+    Data { sections, errors }
+}
+
+/// Loads the Starten wir! repository (v3.3.0): A1/A2/B1 parsed from the
+/// Hueber Lektion files (12 Lektionen each, real lesson titles from the
+/// files), plus a B2 section that REUSES the current repository's B2
+/// section (words.json b2 + practical-b2) verbatim, because Starten wir!
+/// has no B2 volume. The B2 title/source say so explicitly, and the UI
+/// must label it "B2 (Goethe)" and never imply it is Starten wir!.
+///
+/// Dedup runs within this repository only: overlaps with the current
+/// repository are expected (same words under different ids) and kept.
+/// `load_data()` (the current repository) is untouched by this function.
+pub fn load_starten_wir() -> Data {
+    let mut errors = Vec::new();
+    let mut sections = Vec::new();
+    for (key, file, name) in [
+        ("a1", STARTEN_WIR_A1_JSON, "starten-wir-a1.json"),
+        ("a2", STARTEN_WIR_A2_JSON, "starten-wir-a2.json"),
+        ("b1", STARTEN_WIR_B1_JSON, "starten-wir-b1.json"),
+    ] {
+        let parsed = match json::parse(file) {
+            Ok(v) => v,
+            Err(e) => { errors.push(format!("{}: {}", name, e)); Json::Null }
+        };
+        let mut sec = parse_section(key, &parsed, true);
+        if sec.title.is_empty() { sec.title = format!("Starten wir! {}", key.to_uppercase()); }
+        // Dedup within this repository only (duplicate id or duplicate
+        // normalized German word); record skips in `errors`.
+        let mut seen_ids: HashSet<String> = HashSet::new();
+        let mut seen_words: HashSet<String> = HashSet::new();
+        let mut skipped: Vec<String> = Vec::new();
+        sec.words.retain(|w| {
+            let id_ok = seen_ids.insert(w.id.clone());
+            let word_ok = seen_words.insert(w.word.trim().to_lowercase());
+            if !id_ok { skipped.push(format!("{}: duplicate id {}", name, w.id)); }
+            if !word_ok { skipped.push(format!("{}: duplicate word {}", name, w.word)); }
+            id_ok && word_ok
+        });
+        errors.extend(skipped);
+        sections.push(sec);
+    }
+    // B2: reuse the current repository's B2 section verbatim.
+    let mut b2 = load_data().section("b2").clone();
+    b2.title = "B2 (Goethe)".to_string();
+    b2.source = "B2 (Goethe) — از مخزن فعلی؛ Starten wir! جلد B2 ندارد".to_string();
+    sections.push(b2);
     Data { sections, errors }
 }
 
