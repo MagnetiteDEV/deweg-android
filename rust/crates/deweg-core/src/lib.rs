@@ -41,78 +41,188 @@ pub struct Section {
 
 pub struct Data {
     pub sections: Vec<Section>,
+    /// Problems found while loading bundled data (never fatal; shown in the app).
+    pub errors: Vec<String>,
 }
 
-const WORDS_JSON: &str = include_str!("../../../data/words.json");
-const B1_EXT_JSON: &str = include_str!("../../../data/b1-extension.json");
+/// Section order shown in the app and stored in the progress file.
+pub const SECTION_KEYS: [&str; 4] = ["a1", "a2", "b1", "b2"];
 
-pub fn load_data() -> Data {
-    let root = json::parse(WORDS_JSON).expect("bundled words.json must parse");
-    let mut sections = Vec::new();
-    for key in ["a1", "b1", "b2"] {
-        let s = root.get(key).cloned().unwrap_or(Json::Null);
-        let groups = s.get("groups").map(|g| g.as_arr()).unwrap_or(&[]).iter().map(|g| {
-            let themes = g.get("themes").map(|t| t.as_arr()).unwrap_or(&[]).iter().map(|t| {
-                (t.get("id").map(|v| v.as_str().to_string()).unwrap_or_default(),
-                 t.get("title").map(|v| v.as_str().to_string()).unwrap_or_default())
-            }).collect();
-            Group {
-                id: g.get("id").map(|v| v.as_str().to_string()).unwrap_or_default(),
-                de: g.get("de").map(|v| v.as_str().to_string()).unwrap_or_default(),
-                fa: g.get("fa").map(|v| v.as_str().to_string()).unwrap_or_default(),
-                emoji: g.get("emoji").map(|v| v.as_str().to_string()).unwrap_or_default(),
-                themes,
-            }
-        }).collect();
-        let mut words: Vec<Word> = s.get("words").map(|w| w.as_arr()).unwrap_or(&[]).iter().map(|w| Word {
-            id: w.get("id").map(|v| v.as_str().to_string()).unwrap_or_default(),
-            sec: w.get("sec").map(|v| v.as_str().to_string()).unwrap_or_default(),
-            group: w.get("group").map(|v| v.as_str().to_string()).unwrap_or_default(),
-            theme: w.get("theme").and_then(|v| if v.is_null() { None } else { Some(v.as_str().to_string()) }),
-            word: w.get("word").map(|v| v.as_str().to_string()).unwrap_or_default(),
-            meaning: w.get("meaning").map(|v| v.as_str().to_string()).unwrap_or_default(),
-            extra_label: w.get("extraLabel").map(|v| v.as_str().to_string()).unwrap_or_default(),
-            extra: w.get("extra").map(|v| v.as_str().to_string()).unwrap_or_default(),
-            syn: w.get("syn").map(|v| v.as_str().to_string()).unwrap_or_default(),
-            beispiel: w.get("beispiel").map(|v| v.as_str().to_string()).unwrap_or_default(),
-            tarjomeh: w.get("tarjomeh").map(|v| v.as_str().to_string()).unwrap_or_default(),
-            meta: w.get("meta").map(|v| v.as_str().to_string()).unwrap_or_default(),
-        }).collect();
-        if key == "b1" {
-            // Append-only B1 extension: IDs continue each theme's numbering.
-            let ext = json::parse(B1_EXT_JSON).expect("b1 extension must parse");
-            let mut next: HashMap<String, usize> = HashMap::new();
-            for w in &words { *next.entry(w.group.clone()).or_insert(0) += 1; }
-            for row in ext.as_arr() {
-                let r = row.as_arr();
-                if r.len() < 8 { continue; }
-                let group = r[0].as_str().to_string();
-                let pos = { let n = next.entry(group.clone()).or_insert(0); *n += 1; *n };
-                words.push(Word {
-                    id: format!("b1-T{}-{:03}", group, pos),
-                    sec: "b1".into(),
-                    group: group.clone(),
-                    theme: None,
-                    word: r[1].as_str().to_string(),
-                    meaning: r[2].as_str().to_string(),
-                    extra_label: r[3].as_str().to_string(),
-                    extra: r[4].as_str().to_string(),
-                    syn: r[5].as_str().to_string(),
-                    beispiel: r[6].as_str().to_string(),
-                    tarjomeh: r[7].as_str().to_string(),
-                    meta: format!("B1 · Thema {}", group),
-                });
-            }
+const WORDS_JSON: &str = include_str!("../../../data/words.json");
+const A2_JSON: &str = include_str!("../../../data/a2.json");
+const B1_EXT_JSON: &str = include_str!("../../../data/b1-extension.json");
+const PRACTICAL_A1_JSON: &str = include_str!("../../../data/practical-a1.json");
+const PRACTICAL_A2_JSON: &str = include_str!("../../../data/practical-a2.json");
+const PRACTICAL_B1_JSON: &str = include_str!("../../../data/practical-b1.json");
+const PRACTICAL_B2_JSON: &str = include_str!("../../../data/practical-b2.json");
+
+fn jstr(v: Option<&Json>) -> String {
+    v.map(|x| x.as_str().to_string()).unwrap_or_default()
+}
+
+/// The web data has no explicit group ids: A1/B1 words use "01".."15",
+/// B2 words use "1".."6". Use an explicit id if present, otherwise derive it
+/// from the leading digits of the German title or from the position.
+fn group_id(explicit: String, de: &str, index: usize, two_digit: bool) -> String {
+    if !explicit.is_empty() {
+        return explicit;
+    }
+    if two_digit {
+        let digits: String = de.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if digits.len() == 2 {
+            return digits;
         }
-        sections.push(Section {
-            key: key.to_string(),
-            title: s.get("title").map(|v| v.as_str().to_string()).unwrap_or_default(),
-            source: s.get("source").map(|v| v.as_str().to_string()).unwrap_or_default(),
-            groups,
-            words,
+        format!("{:02}", index + 1)
+    } else {
+        (index + 1).to_string()
+    }
+}
+
+fn parse_word(w: &Json) -> Word {
+    Word {
+        id: jstr(w.get("id")),
+        sec: jstr(w.get("sec")),
+        group: jstr(w.get("group")),
+        theme: w.get("theme").and_then(|v| if v.is_null() { None } else { Some(v.as_str().to_string()) }),
+        word: jstr(w.get("word")),
+        meaning: jstr(w.get("meaning")),
+        extra_label: jstr(w.get("extraLabel")),
+        extra: jstr(w.get("extra")),
+        syn: jstr(w.get("syn")),
+        beispiel: jstr(w.get("beispiel")),
+        tarjomeh: jstr(w.get("tarjomeh")),
+        meta: jstr(w.get("meta")),
+    }
+}
+
+fn parse_section(key: &str, s: &Json, two_digit: bool) -> Section {
+    let groups: Vec<Group> = s.get("groups").map(|g| g.as_arr()).unwrap_or(&[]).iter().enumerate().map(|(i, g)| {
+        let themes = g.get("themes").map(|t| t.as_arr()).unwrap_or(&[]).iter().map(|t| {
+            let id = { let k = jstr(t.get("key")); if k.is_empty() { jstr(t.get("id")) } else { k } };
+            (id, jstr(t.get("title")))
+        }).collect();
+        let de = jstr(g.get("de"));
+        Group {
+            id: group_id(jstr(g.get("id")), &de, i, two_digit),
+            de,
+            fa: jstr(g.get("fa")),
+            emoji: jstr(g.get("emoji")),
+            themes,
+        }
+    }).collect();
+    let words: Vec<Word> = s.get("words").map(|w| w.as_arr()).unwrap_or(&[]).iter().map(parse_word).collect();
+    Section {
+        key: key.to_string(),
+        title: jstr(s.get("title")),
+        source: jstr(s.get("source")),
+        groups,
+        words,
+    }
+}
+
+fn append_b1_extension(sec: &mut Section, errors: &mut Vec<String>) {
+    let ext = match json::parse(B1_EXT_JSON) {
+        Ok(v) => v,
+        Err(e) => { errors.push(format!("b1-extension.json: {}", e)); return; }
+    };
+    let mut next: HashMap<String, usize> = HashMap::new();
+    for w in &sec.words { *next.entry(w.group.clone()).or_insert(0) += 1; }
+    for row in ext.as_arr() {
+        let r = row.as_arr();
+        if r.len() < 8 { continue; }
+        let group = r[0].as_str().to_string();
+        let pos = { let n = next.entry(group.clone()).or_insert(0); *n += 1; *n };
+        sec.words.push(Word {
+            id: format!("b1-T{}-{:03}", group, pos),
+            sec: "b1".into(),
+            group: group.clone(),
+            theme: None,
+            word: r[1].as_str().to_string(),
+            meaning: r[2].as_str().to_string(),
+            extra_label: r[3].as_str().to_string(),
+            extra: r[4].as_str().to_string(),
+            syn: r[5].as_str().to_string(),
+            beispiel: r[6].as_str().to_string(),
+            tarjomeh: r[7].as_str().to_string(),
+            meta: format!("B1 · Thema {}", group),
         });
     }
-    Data { sections }
+}
+
+/// Appends the practical everyday-life packs for one section.
+/// The pack file has {"groups": [...], "words": [...]} in the same shape
+/// as the base data. Entries with a duplicate id or a duplicate normalized
+/// German word (against the section or the other packs) are skipped and
+/// reported in `errors` instead of silently doubling a card.
+fn append_practical(sec: &mut Section, pack_json: &str, pack_name: &str, errors: &mut Vec<String>) {
+    let pack = match json::parse(pack_json) {
+        Ok(v) => v,
+        Err(e) => { errors.push(format!("{}: {}", pack_name, e)); return; }
+    };
+    let two_digit = sec.key != "b2";
+    if let Some(gs) = pack.get("groups") {
+        for (i, g) in gs.as_arr().iter().enumerate() {
+            let themes = g.get("themes").map(|t| t.as_arr()).unwrap_or(&[]).iter().map(|t| {
+                let id = { let k = jstr(t.get("key")); if k.is_empty() { jstr(t.get("id")) } else { k } };
+                (id, jstr(t.get("title")))
+            }).collect();
+            let de = jstr(g.get("de"));
+            sec.groups.push(Group {
+                id: group_id(jstr(g.get("id")), &de, sec.groups.len(), two_digit),
+                de,
+                fa: jstr(g.get("fa")),
+                emoji: jstr(g.get("emoji")),
+                themes,
+            });
+            let _ = i;
+        }
+    }
+    if let Some(ws) = pack.get("words") {
+        for w in ws.as_arr() {
+            let word = parse_word(w);
+            if word.id.is_empty() || word.word.is_empty() { continue; }
+            if sec.words.iter().any(|x| x.id == word.id) {
+                errors.push(format!("{}: duplicate id {}", pack_name, word.id));
+                continue;
+            }
+            let norm = word.word.trim().to_lowercase();
+            if sec.words.iter().any(|x| x.word.trim().to_lowercase() == norm) {
+                errors.push(format!("{}: duplicate word {}", pack_name, word.word));
+                continue;
+            }
+            sec.words.push(word);
+        }
+    }
+}
+
+/// Loads the bundled vocabulary. Never panics: a broken data file only
+/// produces an empty section plus an entry in `Data::errors`.
+pub fn load_data() -> Data {
+    let mut errors = Vec::new();
+    let root = match json::parse(WORDS_JSON) {
+        Ok(v) => v,
+        Err(e) => { errors.push(format!("words.json: {}", e)); Json::Null }
+    };
+    let a2 = match json::parse(A2_JSON) {
+        Ok(v) => v,
+        Err(e) => { errors.push(format!("a2.json: {}", e)); Json::Null }
+    };
+    let mut sections = Vec::new();
+    for key in SECTION_KEYS {
+        let src = if key == "a2" { a2.clone() } else { root.get(key).cloned().unwrap_or(Json::Null) };
+        let mut sec = parse_section(key, &src, key != "b2");
+        if sec.title.is_empty() { sec.title = format!("واژه‌آموز آلمانی {}", key.to_uppercase()); }
+        if key == "b1" { append_b1_extension(&mut sec, &mut errors); }
+        let pack = match key {
+            "a1" => (PRACTICAL_A1_JSON, "practical-a1.json"),
+            "a2" => (PRACTICAL_A2_JSON, "practical-a2.json"),
+            "b1" => (PRACTICAL_B1_JSON, "practical-b1.json"),
+            _ => (PRACTICAL_B2_JSON, "practical-b2.json"),
+        };
+        append_practical(&mut sec, pack.0, pack.1, &mut errors);
+        sections.push(sec);
+    }
+    Data { sections, errors }
 }
 
 impl Data {
@@ -241,7 +351,7 @@ impl Store {
     pub fn to_json(&self) -> String {
         let mut out = String::from("{\"v\":3,\"lastSection\":");
         out.push_str(&self.last_section.as_deref().map(json::escape).unwrap_or_else(|| "null".into()));
-        for key in ["a1", "b1", "b2"] {
+        for key in SECTION_KEYS {
             out.push_str(&format!(",\"{}\":", key));
             let empty = SectionStore::default();
             let st = self.section(key).unwrap_or(&empty);
@@ -283,7 +393,7 @@ impl Store {
         let root = root.get("state").cloned().unwrap_or(root);
         let mut store = Store::default();
         store.last_section = root.get("lastSection").and_then(|v| if v.is_null() { None } else { Some(v.as_str().to_string()) });
-        for key in ["a1", "b1", "b2"] {
+        for key in SECTION_KEYS {
             let Some(s) = root.get(key) else { continue };
             let mut st = SectionStore::default();
             st.streak = s.get("streak").map(|v| v.as_f64() as u32).unwrap_or(0);
@@ -309,6 +419,39 @@ impl Store {
         }
         Some(store)
     }
+}
+
+// ---------- Display helpers ----------
+pub fn is_noun(w: &Word) -> bool {
+    let t = w.word.trim();
+    t.starts_with("der ") || t.starts_with("die ") || t.starts_with("das ")
+}
+
+/// Extra line shown under a word. The A1 data labels every entry "Plural",
+/// even verbs and adjectives; for those only the emoji/hint is shown.
+pub fn display_extra(w: &Word) -> String {
+    if w.extra_label.is_empty() || w.extra.trim().is_empty() {
+        return String::new();
+    }
+    if w.extra_label == "Plural" && !is_noun(w) {
+        return w.extra.trim().trim_start_matches('–').trim().to_string();
+    }
+    format!("{}: {}", w.extra_label, w.extra)
+}
+
+/// Text sent to text-to-speech: no parenthesised hints such as "(nur Plural)".
+pub fn speech_text(s: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0;
+    for c in s.chars() {
+        match c {
+            '(' => depth += 1,
+            ')' => { if depth > 0 { depth -= 1; } }
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 // ---------- Quiz ----------
