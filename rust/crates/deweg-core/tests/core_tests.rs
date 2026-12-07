@@ -104,3 +104,42 @@ fn dates_roundtrip() {
     }
     assert_eq!(format_date(days_from_civil(2026, 12, 5)), "2026-12-05");
 }
+
+// v3.3.0: the Starten wir! repository (A1–B1 by Lektion + B2 reused).
+#[test]
+fn starten_wir_repo_counts() {
+    let data = load_starten_wir();
+    assert!(data.errors.is_empty(), "load errors: {:?}", data.errors);
+    assert_eq!(data.section("a1").words.len(), 672);
+    assert_eq!(data.section("a2").words.len(), 684);
+    assert_eq!(data.section("b1").words.len(), 684);
+    assert_eq!(data.section("b2").words.len(), 1587);
+    assert_eq!(data.total_words(), 3627);
+    // No duplicate ids within the new repository (overlaps with the old
+    // repository are expected and fine — different ids).
+    let mut ids = std::collections::HashSet::new();
+    for s in &data.sections { for w in &s.words { assert!(ids.insert(w.id.clone()), "dup id {}", w.id); } }
+    for s in &data.sections {
+        assert!(s.words.iter().all(|w| !w.word.is_empty() && !w.meaning.is_empty() && !w.beispiel.is_empty()), "empty field in {}", s.key);
+    }
+    // B2 is the current repository's B2 reused verbatim, relabelled.
+    let old = load_data();
+    assert_eq!(data.section("b2").words.len(), old.section("b2").words.len());
+    assert_eq!(data.section("b2").title, "B2 (Goethe)");
+    assert!(data.section("b2").words.iter().all(|w| old.section("b2").words.iter().any(|o| o.id == w.id)));
+    // A1/A2/B1 are 12 Lektionen each, every group has words, and the
+    // lesson titles come from the files.
+    for key in ["a1", "a2", "b1"] {
+        let s = data.section(key);
+        assert_eq!(s.groups.len(), 12, "{} groups", key);
+        for g in &s.groups {
+            assert!(s.words.iter().any(|w| w.group == g.id), "{}: group {} has no words", key, g.id);
+        }
+    }
+    assert_eq!(data.section("a1").groups[0].de, "01 Super!");
+    assert_eq!(data.section("a2").groups[0].de, "01 Deutsch global");
+    assert_eq!(data.section("b1").groups[0].de, "01 Fremde Sprachen");
+    // The new "Formen" extra label (verb forms) renders generically.
+    let verb = data.section("a2").words.iter().find(|w| w.extra_label == "Formen").unwrap();
+    assert!(display_extra(verb).starts_with("Formen:"));
+}
