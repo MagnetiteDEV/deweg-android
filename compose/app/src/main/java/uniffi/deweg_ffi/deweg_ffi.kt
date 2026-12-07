@@ -727,6 +727,10 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -742,6 +746,8 @@ internal interface UniffiLib : Library {
         
     }
 
+    fun uniffi_deweg_ffi_fn_func_current_repository(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_deweg_ffi_fn_func_due_words(`sec`: RustBuffer.ByValue,`storeJson`: RustBuffer.ByValue,`today`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_deweg_ffi_fn_func_grade(`storeJson`: RustBuffer.ByValue,`sec`: RustBuffer.ByValue,`wordId`: RustBuffer.ByValue,`correct`: Byte,`today`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -754,6 +760,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_deweg_ffi_fn_func_sections(`storeJson`: RustBuffer.ByValue,`today`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_deweg_ffi_fn_func_set_repository(`repo`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     fun uniffi_deweg_ffi_fn_func_word_by_id(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_deweg_ffi_fn_func_words(`sec`: RustBuffer.ByValue,`group`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -870,6 +878,8 @@ internal interface UniffiLib : Library {
     ): Unit
     fun ffi_deweg_ffi_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_deweg_ffi_checksum_func_current_repository(
+    ): Short
     fun uniffi_deweg_ffi_checksum_func_due_words(
     ): Short
     fun uniffi_deweg_ffi_checksum_func_grade(
@@ -881,6 +891,8 @@ internal interface UniffiLib : Library {
     fun uniffi_deweg_ffi_checksum_func_search_words(
     ): Short
     fun uniffi_deweg_ffi_checksum_func_sections(
+    ): Short
+    fun uniffi_deweg_ffi_checksum_func_set_repository(
     ): Short
     fun uniffi_deweg_ffi_checksum_func_word_by_id(
     ): Short
@@ -903,6 +915,9 @@ private fun uniffiCheckContractApiVersion(lib: UniffiLib) {
 
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: UniffiLib) {
+    if (lib.uniffi_deweg_ffi_checksum_func_current_repository() != 58349.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_deweg_ffi_checksum_func_due_words() != 21756.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -919,6 +934,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_deweg_ffi_checksum_func_sections() != 16019.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_deweg_ffi_checksum_func_set_repository() != 39742.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_deweg_ffi_checksum_func_word_by_id() != 3464.toShort()) {
@@ -1509,7 +1527,16 @@ public object FfiConverterSequenceTypeWordInfo: FfiConverterRustBuffer<List<Word
             FfiConverterTypeWordInfo.write(it, buf)
         }
     }
-} fun `dueWords`(`sec`: kotlin.String, `storeJson`: kotlin.String, `today`: kotlin.Long): List<WordInfo> {
+} fun `currentRepository`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_deweg_ffi_fn_func_current_repository(
+        _status)
+}
+    )
+    }
+    
+ fun `dueWords`(`sec`: kotlin.String, `storeJson`: kotlin.String, `today`: kotlin.Long): List<WordInfo> {
             return FfiConverterSequenceTypeWordInfo.lift(
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_deweg_ffi_fn_func_due_words(
@@ -1562,6 +1589,14 @@ public object FfiConverterSequenceTypeWordInfo: FfiConverterRustBuffer<List<Word
 }
     )
     }
+    
+ fun `setRepository`(`repo`: kotlin.String)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_deweg_ffi_fn_func_set_repository(
+        FfiConverterString.lower(`repo`),_status)
+}
+    
     
  fun `wordById`(`id`: kotlin.String): WordInfo? {
             return FfiConverterOptionalTypeWordInfo.lift(
