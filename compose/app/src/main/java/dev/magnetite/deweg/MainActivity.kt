@@ -10,6 +10,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -60,6 +62,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -70,7 +73,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -708,6 +713,105 @@ private fun SectionCard(sec: SectionInfo, onClick: () -> Unit) {
     }
 }
 
+/**
+ * Native lightweight Metaball-style liquid header (v3.4.0).
+ * Drawn with Canvas only: a green liquid banner connected toward the top
+ * cutout area, with gooey drip circles merging into its lower edge.
+ * [stretch] 0..1 drives banner height and drip reach; no blur, no shader,
+ * so it stays cheap on minSdk 26 devices.
+ */
+@Composable
+private fun LiquidHeader(totalDue: Int, stretch: Float) {
+    val s = stretch.coerceIn(0f, 1f)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(196.dp),
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val brush = Brush.linearGradient(
+                colors = listOf(Color(0xFF14532D), Color(0xFF0E6B4A), Color(0xFF1D9E75)),
+                start = Offset(0f, 0f),
+                end = Offset(w, h),
+            )
+            // Island pill toward the display cutout.
+            val pillW = w * 0.24f
+            drawRoundRect(
+                brush = brush,
+                topLeft = Offset((w - pillW) / 2f, h * 0.015f),
+                size = Size(pillW, h * 0.11f),
+                cornerRadius = CornerRadius(h * 0.055f, h * 0.055f),
+            )
+            // Neck connecting the pill to the banner.
+            val neckW = w * (0.10f + 0.05f * s)
+            drawRoundRect(
+                brush = brush,
+                topLeft = Offset((w - neckW) / 2f, h * 0.06f),
+                size = Size(neckW, h * 0.16f),
+                cornerRadius = CornerRadius(neckW / 2f, neckW / 2f),
+            )
+            // Liquid banner; grows downward as stretch increases.
+            val bannerTop = h * 0.13f
+            val bannerH = h * (0.52f + 0.20f * s)
+            drawRoundRect(
+                brush = brush,
+                topLeft = Offset(0f, bannerTop),
+                size = Size(w, bannerH),
+                cornerRadius = CornerRadius(h * 0.20f, h * 0.20f),
+            )
+            // Gooey drips merging into the banner's lower edge.
+            val edge = bannerTop + bannerH
+            drawCircle(
+                brush = brush,
+                radius = h * (0.105f - 0.030f * s),
+                center = Offset(w * 0.50f, edge + h * (0.045f + 0.115f * s)),
+            )
+            drawCircle(
+                brush = brush,
+                radius = h * 0.070f,
+                center = Offset(w * 0.30f, edge + h * (0.030f + 0.075f * s)),
+            )
+            drawCircle(
+                brush = brush,
+                radius = h * 0.082f,
+                center = Offset(w * 0.72f, edge + h * (0.035f + 0.090f * s)),
+            )
+            // Specular highlight along the banner top for the glass shine.
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.16f),
+                topLeft = Offset(w * 0.06f, bannerTop + h * 0.025f),
+                size = Size(w * 0.88f, h * 0.035f),
+                cornerRadius = CornerRadius(h * 0.02f, h * 0.02f),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 52.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                "DEweg",
+                fontSize = 27.sp,
+                fontWeight = FontWeight.Black,
+                color = Color.White,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                if (totalDue > 0) {
+                    "امروز ${faDigits(totalDue)} واژه برای مرور داری"
+                } else {
+                    "یادگیری واژگان آلمانی"
+                },
+                fontSize = 13.sp,
+                color = Color.White.copy(alpha = 0.88f),
+            )
+        }
+    }
+}
+
 @Composable
 private fun HomeScreen(
     storeJson: String,
@@ -722,18 +826,32 @@ private fun HomeScreen(
     val totalDue = list.sumOf { it.due.toInt() }
     val heroSec = list.maxByOrNull { it.due.toInt() }?.takeIf { it.due > 0u }
         ?: list.firstOrNull { it.mastered < it.wordCount }
+    val listState = rememberLazyListState()
+    // Liquid header stretches at the top and relaxes as the list scrolls.
+    val scrollRelax by remember {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex == 0) {
+                (listState.firstVisibleItemScrollOffset / 260f).coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+        }
+    }
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    val entryStretch by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = tween(750),
+        label = "liquidEntry",
+    )
+    val liquidStretch = entryStretch * (1f - scrollRelax * 0.55f)
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Text("یادگیری واژگان آلمانی", fontSize = 22.sp, fontWeight = FontWeight.Black)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "سطح را انتخاب کن و با فلش‌کارت و آزمون تمرین کن.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
+            LiquidHeader(totalDue = totalDue, stretch = liquidStretch)
         }
         item { RepoSwitcher(repo, onSwitchRepo) }
         if (heroSec != null) {
