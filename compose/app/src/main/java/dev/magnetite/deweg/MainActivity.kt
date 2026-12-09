@@ -7,13 +7,19 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,8 +39,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -42,6 +49,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.School
@@ -62,7 +71,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -73,9 +81,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -84,7 +90,10 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -115,7 +124,7 @@ private val DarkColors = darkColorScheme(
     onPrimary = Color(0xFF06231C),
     primaryContainer = Color(0xFF234A3E),
     onPrimaryContainer = Color(0xFFCDEEDD),
-    background = Color(0xFF111C1A),
+    background = Color(0xFF131F24),
     surface = Color(0xFF1B2624),
     onSurface = Color(0xFFEEF4F1),
     onSurfaceVariant = Color(0xFFEEF4F1).copy(alpha = 0.72f),
@@ -128,6 +137,18 @@ private val AccentTeal = Color(0xFF8FC7B2)
 private val AccentBlue = Color(0xFF8FB8CC)
 private val AccentWarm = Color(0xFFD6AB7A)
 private val MeaningGreen = Color(0xFFC4E6D7)
+// Duolingo-style chunky palette (v3.5.0); bottom greens deliberately
+// deeper than Duolingo's bright #58CC02 at the user's request.
+private val DuoGreen = Color(0xFF2E9E4F)
+private val DuoGreenDark = Color(0xFF1F7A3D)
+private val DuoYellow = Color(0xFFFFC800)
+private val DuoYellowDark = Color(0xFFE0A800)
+private val DuoLocked = Color(0xFF37464F)
+private val DuoLockedDark = Color(0xFF2B383F)
+// learn-deutsch gender colour coding: der blue, die red, das green.
+private val ArticleDer = Color(0xFF6FA8FF)
+private val ArticleDie = Color(0xFFFF7A8A)
+private val ArticleDas = Color(0xFF57CC7A)
 private val PrimaryGradient = Brush.linearGradient(
     listOf(Color(0xFF2F7D6B).copy(alpha = 0.92f), Color(0xFF2E5F7A).copy(alpha = 0.92f)),
 )
@@ -149,6 +170,8 @@ private fun levelTagBrush(key: String): Brush = when (key) {
 // Repository names (must match the native side) and persistence.
 private const val PREFS_NAME = "deweg_prefs"
 private const val KEY_REPO = "repository"
+private const val KEY_LAST_OPEN = "last_open_day"
+private const val KEY_STREAK = "streak_days"
 private const val REPO_CURRENT = "current"
 private const val REPO_STARTEN_WIR = "starten-wir"
 
@@ -180,10 +203,10 @@ private fun GlassBackdrop() {
     var size by remember { mutableStateOf(IntSize.Zero) }
     val brush = remember(size) {
         val stops = listOf(
-            0.0f to Color(0xFF0E1817),
-            0.45f to Color(0xFF132022),
-            0.78f to Color(0xFF181A20),
-            1.0f to Color(0xFF1C161C),
+            0.0f to Color(0xFF131F24),
+            0.45f to Color(0xFF16262C),
+            0.78f to Color(0xFF142128),
+            1.0f to Color(0xFF101A1F),
         )
         if (size.width > 0 && size.height > 0) {
             // 160° in CSS: from top-right toward bottom-left.
@@ -247,6 +270,47 @@ private fun groupTitle(g: GroupInfo, repo: String): String {
 
 private fun faDigits(n: Int): String =
     n.toString().map { c -> if (c.isDigit()) "۰۱۲۳۴۵۶۷۸۹"[c - '0'] else c }.joinToString("")
+
+/**
+ * German word with gender colour coding (learn-deutsch convention):
+ * der = blue, die = red, das = green. Only the article prefix is
+ * coloured, and only when the word actually starts with one
+ * (WordInfo.word looks like "der Onkel" / "die Tante" / "geschieden").
+ */
+@Composable
+private fun ArticleText(
+    word: String,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    fontWeight: FontWeight,
+    modifier: Modifier = Modifier,
+    textAlign: TextAlign = TextAlign.Start,
+    lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+) {
+    val article = listOf("der", "die", "das").firstOrNull { word.startsWith("$it ") }
+    val annotated = remember(word) {
+        buildAnnotatedString {
+            if (article != null) {
+                val color = when (article) {
+                    "der" -> ArticleDer
+                    "die" -> ArticleDie
+                    else -> ArticleDas
+                }
+                withStyle(SpanStyle(color = color)) { append(article) }
+                append(word.removePrefix(article))
+            } else {
+                append(word)
+            }
+        }
+    }
+    Text(
+        annotated,
+        fontSize = fontSize,
+        fontWeight = fontWeight,
+        modifier = modifier,
+        textAlign = textAlign,
+        lineHeight = lineHeight,
+    )
+}
 
 private sealed interface Screen {
     data object Home : Screen
@@ -355,8 +419,26 @@ private fun App() {
         storeFile.writeText(json)
     }
 
-    val totalDue = remember(storeJson, repo, repoReady) {
-        if (!repoReady) 0 else sections(storeJson, today).sumOf { it.due.toInt() }
+    val allSections = remember(storeJson, repo, repoReady) {
+        if (!repoReady) emptyList() else sections(storeJson, today)
+    }
+    val totalDue = allSections.sumOf { it.due.toInt() }
+    val totalMastered = allSections.sumOf { it.mastered.toInt() }
+    val currentLevel = (allSections.firstOrNull { it.mastered < it.wordCount }
+        ?: allSections.firstOrNull())?.key?.uppercase() ?: "A1"
+
+    // Real day streak from SharedPreferences: opening the app on a new
+    // day extends it, a gap resets it to 1. No fabricated numbers.
+    var streak by remember { mutableStateOf(prefs.getInt(KEY_STREAK, 0)) }
+    LaunchedEffect(Unit) {
+        val last = prefs.getLong(KEY_LAST_OPEN, 0L)
+        val next = when {
+            last == today -> prefs.getInt(KEY_STREAK, 1).coerceAtLeast(1)
+            last == today - 1 -> prefs.getInt(KEY_STREAK, 0) + 1
+            else -> 1
+        }
+        prefs.edit().putLong(KEY_LAST_OPEN, today).putInt(KEY_STREAK, next).apply()
+        streak = next
     }
 
     BackHandler(enabled = screen !is Screen.Home) {
@@ -387,13 +469,22 @@ private fun App() {
                 Screen.Review -> "مرور امروز" to "${faDigits(totalDue)} واژه"
             }
             Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                TopBar(
-                    title = title,
-                    subtitle = subtitle,
-                    due = totalDue,
-                    showBack = screen !is Screen.Home,
-                    onBack = { screen = backOf(screen) },
-                )
+                if (screen is Screen.Home) {
+                    DuoStatsBar(
+                        level = currentLevel,
+                        streak = streak,
+                        xp = totalMastered * 10,
+                        due = totalDue,
+                    )
+                } else {
+                    TopBar(
+                        title = title,
+                        subtitle = subtitle,
+                        due = totalDue,
+                        showBack = true,
+                        onBack = { screen = backOf(screen) },
+                    )
+                }
             }
         },
         bottomBar = {
@@ -447,6 +538,26 @@ private fun App() {
             }
         }
         }
+    }
+}
+
+/** Duolingo-style stats bar: level, real streak, XP from mastered words, due count. */
+@Composable
+private fun DuoStatsBar(level: String, streak: Int, xp: Int, due: Int) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(52.dp)
+            .background(glassSurface(0.10f), RoundedCornerShape(18.dp))
+            .border(glassBorder(), RoundedCornerShape(18.dp))
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Text("🇩🇪 $level", fontSize = 16.sp, fontWeight = FontWeight.Black)
+        }
+        Text("🔥 ${faDigits(streak)}", fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color(0xFFFF9600))
+        Text("⭐ ${faDigits(xp)}", fontSize = 16.sp, fontWeight = FontWeight.Black, color = DuoYellow)
+        Text("❤️ ${faDigits(due)}", fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color(0xFFFF6B6B))
     }
 }
 
@@ -533,32 +644,48 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
         // Negative X moves the pill left from the physical right edge (RTL:
         // Alignment.CenterStart is the physical right).
         val pillOffsetPx = -(animatedIndex * pillWidthPx)
+        // Explicit height: the indicator's fillMaxHeight() must never be
+        // measured against the Scaffold bottomBar's full-screen height
+        // (that stretched the pill over the whole screen in v3.4.0).
         Box(
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().height(76.dp)
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color(0xFF182422).copy(alpha = 0.62f), Color.White.copy(alpha = 0.06f)),
+                        listOf(
+                            Color.White.copy(alpha = 0.20f),
+                            Color.White.copy(alpha = 0.07f),
+                            Color.White.copy(alpha = 0.03f),
+                        ),
                     ),
                     RoundedCornerShape(999.dp),
                 )
-                .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.23f)), RoundedCornerShape(999.dp))
+                .border(
+                    BorderStroke(
+                        1.dp,
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.55f),
+                                Color.White.copy(alpha = 0.18f),
+                                Color.White.copy(alpha = 0.30f),
+                            ),
+                        ),
+                    ),
+                    RoundedCornerShape(999.dp),
+                )
                 .padding(7.dp),
         ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
+            Box(modifier = Modifier.fillMaxWidth().height(62.dp)) {
                 Box(
                     modifier = Modifier.fillMaxWidth(0.2f).fillMaxHeight()
                         .align(Alignment.CenterStart)
                         .offset { IntOffset(pillOffsetPx.roundToInt(), 0) }
                         .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    Color(0xFF2F7D6B).copy(alpha = 0.95f),
-                                    Color(0xFF2E5F7A).copy(alpha = 0.95f),
-                                ),
+                            Brush.verticalGradient(
+                                listOf(DuoGreen, DuoGreenDark),
                             ),
                             RoundedCornerShape(999.dp),
                         )
-                        .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)), RoundedCornerShape(999.dp)),
+                        .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)), RoundedCornerShape(999.dp)),
                 )
                 Row(modifier = Modifier.fillMaxWidth()) {
                     tabs.forEachIndexed { i, t ->
@@ -714,101 +841,178 @@ private fun SectionCard(sec: SectionInfo, onClick: () -> Unit) {
 }
 
 /**
- * Native lightweight Metaball-style liquid header (v3.4.0).
- * Drawn with Canvas only: a green liquid banner connected toward the top
- * cutout area, with gooey drip circles merging into its lower edge.
- * [stretch] 0..1 drives banner height and drip reach; no blur, no shader,
- * so it stays cheap on minSdk 26 devices.
+ * Duolingo-style chunky button: solid face over a darker bottom edge;
+ * pressing translates the face down onto the edge. Fixed height, safe
+ * inside LazyColumn items.
  */
 @Composable
-private fun LiquidHeader(totalDue: Int, stretch: Float) {
-    val s = stretch.coerceIn(0f, 1f)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(196.dp),
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val brush = Brush.linearGradient(
-                colors = listOf(Color(0xFF14532D), Color(0xFF0E6B4A), Color(0xFF1D9E75)),
-                start = Offset(0f, 0f),
-                end = Offset(w, h),
-            )
-            // Island pill toward the display cutout.
-            val pillW = w * 0.24f
-            drawRoundRect(
-                brush = brush,
-                topLeft = Offset((w - pillW) / 2f, h * 0.015f),
-                size = Size(pillW, h * 0.11f),
-                cornerRadius = CornerRadius(h * 0.055f, h * 0.055f),
-            )
-            // Neck connecting the pill to the banner.
-            val neckW = w * (0.10f + 0.05f * s)
-            drawRoundRect(
-                brush = brush,
-                topLeft = Offset((w - neckW) / 2f, h * 0.06f),
-                size = Size(neckW, h * 0.16f),
-                cornerRadius = CornerRadius(neckW / 2f, neckW / 2f),
-            )
-            // Liquid banner; grows downward as stretch increases.
-            val bannerTop = h * 0.13f
-            val bannerH = h * (0.52f + 0.20f * s)
-            drawRoundRect(
-                brush = brush,
-                topLeft = Offset(0f, bannerTop),
-                size = Size(w, bannerH),
-                cornerRadius = CornerRadius(h * 0.20f, h * 0.20f),
-            )
-            // Gooey drips merging into the banner's lower edge.
-            val edge = bannerTop + bannerH
-            drawCircle(
-                brush = brush,
-                radius = h * (0.105f - 0.030f * s),
-                center = Offset(w * 0.50f, edge + h * (0.045f + 0.115f * s)),
-            )
-            drawCircle(
-                brush = brush,
-                radius = h * 0.070f,
-                center = Offset(w * 0.30f, edge + h * (0.030f + 0.075f * s)),
-            )
-            drawCircle(
-                brush = brush,
-                radius = h * 0.082f,
-                center = Offset(w * 0.72f, edge + h * (0.035f + 0.090f * s)),
-            )
-            // Specular highlight along the banner top for the glass shine.
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.16f),
-                topLeft = Offset(w * 0.06f, bannerTop + h * 0.025f),
-                size = Size(w * 0.88f, h * 0.035f),
-                cornerRadius = CornerRadius(h * 0.02f, h * 0.02f),
-            )
-        }
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 52.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+private fun ChunkyButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Box(modifier = modifier.fillMaxWidth().height(62.dp)) {
+        Box(
+            modifier = Modifier.fillMaxWidth().height(56.dp).offset(y = 6.dp)
+                .background(DuoGreenDark, RoundedCornerShape(16.dp)),
+        )
+        Box(
+            modifier = Modifier.fillMaxWidth().height(56.dp)
+                .offset(y = if (pressed) 5.dp else 0.dp)
+                .background(DuoGreen, RoundedCornerShape(16.dp))
+                .clickable(interactionSource = interaction, indication = null) { onClick() },
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                "DEweg",
-                fontSize = 27.sp,
-                fontWeight = FontWeight.Black,
-                color = Color.White,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                if (totalDue > 0) {
-                    "امروز ${faDigits(totalDue)} واژه برای مرور داری"
-                } else {
-                    "یادگیری واژگان آلمانی"
-                },
-                fontSize = 13.sp,
-                color = Color.White.copy(alpha = 0.88f),
-            )
+            Text(text, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black)
         }
+    }
+}
+
+/** Green unit banner with chunky bottom edge (current section + group). */
+@Composable
+private fun UnitBanner(section: SectionInfo, group: GroupInfo?, repo: String, onClick: () -> Unit) {
+    Box(modifier = Modifier.fillMaxWidth().height(92.dp)) {
+        Box(
+            modifier = Modifier.fillMaxWidth().height(86.dp).offset(y = 6.dp)
+                .background(DuoGreenDark, RoundedCornerShape(18.dp)),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().height(86.dp)
+                .background(
+                    Brush.verticalGradient(listOf(Color(0xFF35B45E), DuoGreen)),
+                    RoundedCornerShape(18.dp),
+                )
+                .clickable { onClick() }
+                .padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Text(
+                        section.key.uppercase(),
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Black,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Start,
+                    )
+                }
+                Text(
+                    if (group != null) groupTitle(group, repo) else section.title,
+                    color = Color.White,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Black,
+                )
+                if (group != null && group.fa.isNotEmpty() && repo == REPO_STARTEN_WIR) {
+                    Text(group.fa, color = Color.White.copy(alpha = 0.88f), fontSize = 13.sp)
+                }
+            }
+            Text(group?.emoji ?: "🇩🇪", fontSize = 34.sp)
+        }
+    }
+}
+
+/**
+ * One zigzag path node: chunky circle with bottom edge. Completed =
+ * green check, current = yellow star with gentle bobbing, upcoming =
+ * grey lock. Every node stays tappable and opens its group's words.
+ * Explicit heights only — nothing here may fill the list item.
+ */
+@Composable
+private fun PathNode(
+    group: GroupInfo,
+    repo: String,
+    state: Int, // 0 done, 1 current, 2 upcoming
+    offsetDp: Int,
+    onClick: () -> Unit,
+) {
+    val bob = if (state == 1) {
+        val transition = rememberInfiniteTransition(label = "nodeBob")
+        val value by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = -6f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(800, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "nodeBobY",
+        )
+        value
+    } else {
+        0f
+    }
+    val face = when (state) {
+        0 -> DuoGreen
+        1 -> DuoYellow
+        else -> DuoLocked
+    }
+    val edge = when (state) {
+        0 -> DuoGreenDark
+        1 -> DuoYellowDark
+        else -> DuoLockedDark
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth().height(128.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier.offset(x = offsetDp.dp).width(96.dp).height(92.dp),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            if (state == 1) {
+                Box(
+                    modifier = Modifier.offset(y = bob.dp)
+                        .background(Color.White, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                ) {
+                    Text("شروع کن", color = DuoGreenDark, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                }
+            }
+            Box(modifier = Modifier.offset(y = 26.dp).size(74.dp)) {
+                Box(
+                    modifier = Modifier.size(74.dp).offset(y = 7.dp)
+                        .background(edge, CircleShape),
+                )
+                Box(
+                    modifier = Modifier.size(74.dp).offset(y = bob.dp)
+                        .background(face, CircleShape)
+                        .clickable { onClick() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when (state) {
+                        0 -> Icon(
+                            Icons.Filled.Check,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(34.dp),
+                        )
+                        1 -> Icon(
+                            Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = Color(0xFF7A5200),
+                            modifier = Modifier.size(34.dp),
+                        )
+                        else -> Icon(
+                            Icons.Filled.Lock,
+                            contentDescription = null,
+                            tint = Color(0xFF8AA0AB),
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                }
+            }
+        }
+        Text(
+            groupTitle(group, repo),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (state == 2) {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            modifier = Modifier.offset(x = offsetDp.dp).widthIn(max = 200.dp),
+        )
     }
 }
 
@@ -824,90 +1028,56 @@ private fun HomeScreen(
 ) {
     val list = remember(storeJson, repo) { sections(storeJson, today) }
     val totalDue = list.sumOf { it.due.toInt() }
-    val heroSec = list.maxByOrNull { it.due.toInt() }?.takeIf { it.due > 0u }
-        ?: list.firstOrNull { it.mastered < it.wordCount }
-    val listState = rememberLazyListState()
-    // Liquid header stretches at the top and relaxes as the list scrolls.
-    val scrollRelax by remember {
-        derivedStateOf {
-            if (listState.firstVisibleItemIndex == 0) {
-                (listState.firstVisibleItemScrollOffset / 260f).coerceIn(0f, 1f)
-            } else {
-                1f
-            }
-        }
+    val heroSec = list.firstOrNull { it.mastered < it.wordCount } ?: list.firstOrNull()
+    val pathGroups = remember(storeJson, repo, heroSec?.key) {
+        if (heroSec == null) emptyList() else groups(heroSec.key, storeJson)
     }
-    var entered by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { entered = true }
-    val entryStretch by animateFloatAsState(
-        targetValue = if (entered) 1f else 0f,
-        animationSpec = tween(750),
-        label = "liquidEntry",
-    )
-    val liquidStretch = entryStretch * (1f - scrollRelax * 0.55f)
+    val currentIndex = pathGroups.indexOfFirst { it.seen < it.wordCount }
+        .let { if (it < 0) pathGroups.lastIndex else it }
+    val currentGroup = pathGroups.getOrNull(currentIndex)
     LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize().padding(16.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            LiquidHeader(totalDue = totalDue, stretch = liquidStretch)
-        }
-        item { RepoSwitcher(repo, onSwitchRepo) }
         if (heroSec != null) {
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = glassSurface(0.14f),
-                    ),
-                    border = glassBorder(),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-                ) {
-                    Column(modifier = Modifier.padding(24.dp)) {
-                        Text(
-                            if (totalDue > 0) "ادامه یادگیری" else "از اینجا شروع کن",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = AccentTeal,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            if (totalDue > 0) "مرور امروز" else "سطح ${heroSec.title}",
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Black,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            if (totalDue > 0) {
-                                "${faDigits(totalDue)} واژه برای مرور امروز داری."
-                            } else {
-                                "سطح ${heroSec.title} را ادامه بده."
-                            },
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        GradientProgressBar(
-                            if (heroSec.wordCount > 0u) heroSec.mastered.toFloat() / heroSec.wordCount.toFloat() else 0f,
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        GradientButton(
-                            text = if (totalDue > 0) "شروع مرور" else "ادامه بده",
-                            brush = PrimaryGradient,
-                            onClick = {
-                                if (totalDue > 0) {
-                                    val due = dueWords(heroSec.key, storeJson, today)
-                                    onCards("مرور امروز", heroSec.key, due)
-                                } else {
-                                    onSection(heroSec)
-                                }
-                            },
-                        )
-                    }
+                Column {
+                    Spacer(Modifier.height(4.dp))
+                    UnitBanner(heroSec, currentGroup, repo) { onSection(heroSec) }
                 }
             }
+            itemsIndexed(pathGroups, key = { _, g -> g.id }) { index, group ->
+                val state = when {
+                    group.wordCount > 0u && group.seen >= group.wordCount -> 0
+                    index == currentIndex -> 1
+                    else -> 2
+                }
+                // Zigzag: 0, -56, -84, -56, 0, 56, 84, 56, ... (dp)
+                val offsets = listOf(0, -56, -84, -56, 0, 56, 84, 56)
+                PathNode(
+                    group = group,
+                    repo = repo,
+                    state = state,
+                    offsetDp = offsets[index % offsets.size],
+                ) { onTopic(heroSec, group) }
+            }
+            item {
+                ChunkyButton(
+                    text = if (totalDue > 0) "ادامه یادگیری · مرور ${faDigits(totalDue)} واژه" else "ادامه یادگیری",
+                    onClick = {
+                        if (totalDue > 0) {
+                            val dueSec = list.maxByOrNull { it.due.toInt() } ?: heroSec
+                            onCards("مرور امروز", dueSec.key, dueWords(dueSec.key, storeJson, today))
+                        } else if (currentGroup != null) {
+                            onTopic(heroSec, currentGroup)
+                        } else {
+                            onSection(heroSec)
+                        }
+                    },
+                )
+            }
         }
+        item { RepoSwitcher(repo, onSwitchRepo) }
         // Practical topics exist only in the current repository.
         if (repo == REPO_CURRENT) {
             item {
@@ -1242,7 +1412,12 @@ private fun WordsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                Text(w.word, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start)
+                                ArticleText(
+                                    w.word,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                             }
                             Text(w.meaning, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                         }
@@ -1259,7 +1434,12 @@ private fun WordsScreen(
             onDismissRequest = { selected = null },
             title = {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Text(w.word, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start)
+                    ArticleText(
+                        w.word,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             },
             text = {
@@ -1319,7 +1499,7 @@ private fun Flashcard(w: WordInfo, level: String, flipped: Boolean, speak: (Stri
                 ) {
                     Spacer(Modifier.weight(1f))
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Text(
+                        ArticleText(
                             w.word,
                             fontSize = 34.sp,
                             fontWeight = FontWeight.Black,
