@@ -58,8 +58,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -81,6 +79,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -194,6 +193,29 @@ private fun glassBorder(): BorderStroke {
 }
 
 /**
+ * Glass container WITHOUT Material3 Card: Card's tonal-elevation overlay
+ * (surfaceTint = light primary) renders as a glaring light rectangle
+ * inside translucent containers on the dark theme (v3.5.0 screenshot).
+ * A plain Box with the same glass fill + border has no overlay, so text
+ * sits directly on the dark glass.
+ */
+@Composable
+private fun GlassCard(
+    modifier: Modifier = Modifier,
+    shape: RoundedCornerShape = RoundedCornerShape(20.dp),
+    containerColor: Color = glassSurface(),
+    border: BorderStroke = glassBorder(),
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .background(containerColor, shape)
+            .border(border, shape)
+            .clip(shape),
+    ) { content() }
+}
+
+/**
  * Static 160° background gradient (#0E1817 → #132022 → #181A20 → #1C161C).
  * The PWA's blurred blobs and dot grain are deliberately OMITTED on Android
  * for RAM: no animated background, no per-frame recomposition.
@@ -289,16 +311,23 @@ private fun ArticleText(
     val article = listOf("der", "die", "das").firstOrNull { word.startsWith("$it ") }
     val annotated = remember(word) {
         buildAnnotatedString {
-            if (article != null) {
-                val color = when (article) {
-                    "der" -> ArticleDer
-                    "die" -> ArticleDie
-                    else -> ArticleDas
+            when {
+                word.startsWith("der/die ") -> {
+                    withStyle(SpanStyle(color = ArticleDer)) { append("der") }
+                    append("/")
+                    withStyle(SpanStyle(color = ArticleDie)) { append("die") }
+                    append(word.removePrefix("der/die"))
                 }
-                withStyle(SpanStyle(color = color)) { append(article) }
-                append(word.removePrefix(article))
-            } else {
-                append(word)
+                article != null -> {
+                    val color = when (article) {
+                        "der" -> ArticleDer
+                        "die" -> ArticleDie
+                        else -> ArticleDas
+                    }
+                    withStyle(SpanStyle(color = color)) { append(article) }
+                    append(word.removePrefix(article))
+                }
+                else -> append(word)
             }
         }
     }
@@ -564,12 +593,11 @@ private fun DuoStatsBar(level: String, streak: Int, xp: Int, due: Int) {
 /** Glass top bar (PWA spec): DE avatar, title/subtitle, due pill. */
 @Composable
 private fun TopBar(title: String, subtitle: String, due: Int, showBack: Boolean, onBack: () -> Unit) {
-    Card(
+    GlassCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = glassSurface(0.12f)),
+        containerColor = glassSurface(0.12f),
         border = glassBorder(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -640,10 +668,13 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
     BoxWithConstraints(
         modifier = Modifier.widthIn(max = 608.dp).fillMaxWidth().padding(horizontal = 12.dp),
     ) {
-        val pillWidthPx = with(density) { maxWidth.toPx() * 0.2f }
-        // Negative X moves the pill left from the physical right edge (RTL:
-        // Alignment.CenterStart is the physical right).
-        val pillOffsetPx = -(animatedIndex * pillWidthPx)
+        // Explicit tab width: maxWidth already excludes the outer 12dp
+        // horizontal padding; only the inner 7dp x2 padding remains. The pill is placed
+        // in forced LTR below (tabs reversed, خانه rightmost) because
+        // Modifier.offset is mirrored in RTL — the old negative offset
+        // moved the pill RIGHT off the bar edge (v3.5.0 screenshot).
+        val tabWidthPx = with(density) { (maxWidth - 14.dp).toPx() / 5f }
+        val pillOffsetPx = (4f - animatedIndex) * tabWidthPx
         // Explicit height: the indicator's fillMaxHeight() must never be
         // measured against the Scaffold bottomBar's full-screen height
         // (that stretched the pill over the whole screen in v3.4.0).
@@ -674,9 +705,10 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
                 )
                 .padding(7.dp),
         ) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Box(modifier = Modifier.fillMaxWidth().height(62.dp)) {
                 Box(
-                    modifier = Modifier.fillMaxWidth(0.2f).fillMaxHeight()
+                    modifier = Modifier.width(with(density) { tabWidthPx.toDp() }).height(62.dp)
                         .align(Alignment.CenterStart)
                         .offset { IntOffset(pillOffsetPx.roundToInt(), 0) }
                         .background(
@@ -688,7 +720,8 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
                         .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)), RoundedCornerShape(999.dp)),
                 )
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    tabs.forEachIndexed { i, t ->
+                    tabs.asReversed().forEach { t ->
+                        val i = tabs.indexOf(t)
                         val selected = i == index
                         val enabled = t.screen !is Screen.Review || totalDue > 0
                         Column(
@@ -719,6 +752,7 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -784,12 +818,11 @@ private fun RepoChip(title: String, sub: String, selected: Boolean, onClick: () 
 
 @Composable
 private fun SectionCard(sec: SectionInfo, onClick: () -> Unit) {
-    Card(
+    GlassCard(
         modifier = Modifier.fillMaxWidth().clickable { onClick() },
         shape = RoundedCornerShape(26.dp),
-        colors = CardDefaults.cardColors(containerColor = glassSurface()),
+        containerColor = glassSurface(),
         border = glassBorder(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
     ) {
         Column(modifier = Modifier.padding(19.dp)) {
             Row(
@@ -1088,7 +1121,7 @@ private fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     practicalTopics.forEach { topic ->
-                        Card(
+                        GlassCard(
                             modifier = Modifier.clickable {
                                 val sec = list.firstOrNull { it.key == topic.secKey } ?: return@clickable
                                 val group = groups(topic.secKey, storeJson).firstOrNull { it.id == topic.groupId }
@@ -1096,9 +1129,8 @@ private fun HomeScreen(
                                 onTopic(sec, group)
                             },
                             shape = RoundedCornerShape(22.dp),
-                            colors = CardDefaults.cardColors(containerColor = glassSurface()),
+                            containerColor = glassSurface(),
                             border = glassBorder(),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
                         ) {
                             Column(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -1194,12 +1226,11 @@ private fun PracticeScreen(
             Spacer(Modifier.height(8.dp))
         }
         items(list, key = { it.key }) { sec ->
-            Card(
+            GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(26.dp),
-                colors = CardDefaults.cardColors(containerColor = glassSurface()),
+                containerColor = glassSurface(),
                 border = glassBorder(),
-                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(sec.title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -1257,12 +1288,11 @@ private fun ProgressScreen(storeJson: String, today: Long, repo: String) {
             }
         }
         items(list, key = { it.key }) { sec ->
-            Card(
+            GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(26.dp),
-                colors = CardDefaults.cardColors(containerColor = glassSurface()),
+                containerColor = glassSurface(),
                 border = glassBorder(),
-                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
@@ -1300,12 +1330,11 @@ private fun ProgressScreen(storeJson: String, today: Long, repo: String) {
 
 @Composable
 private fun StatCard(value: String, label: String, modifier: Modifier = Modifier) {
-    Card(
+    GlassCard(
         modifier = modifier,
         shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = glassSurface()),
+        containerColor = glassSurface(),
         border = glassBorder(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 19.dp),
@@ -1325,12 +1354,11 @@ private fun GroupsScreen(section: SectionInfo, storeJson: String, repo: String, 
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(list, key = { it.id }) { g ->
-            Card(
+            GlassCard(
                 modifier = Modifier.fillMaxWidth().clickable { onGroup(g) },
                 shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = glassSurface()),
+                containerColor = glassSurface(),
                 border = glassBorder(),
-                elevation = CardDefaults.cardElevation(defaultElevation = 5.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -1399,12 +1427,11 @@ private fun WordsScreen(
         Spacer(Modifier.height(12.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(list, key = { it.id }) { w ->
-                Card(
+                GlassCard(
                     modifier = Modifier.fillMaxWidth().clickable { selected = w },
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = glassSurface()),
+                    containerColor = glassSurface(),
                     border = glassBorder(),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -1480,14 +1507,13 @@ private fun Flashcard(w: WordInfo, level: String, flipped: Boolean, speak: (Stri
         animationSpec = tween(800, easing = CubicBezierEasing(0.3f, 1.25f, 0.4f, 1f)),
         label = "flip",
     )
-    Card(
+    GlassCard(
         modifier = Modifier.fillMaxWidth().height(364.dp)
             .graphicsLayer { rotationY = rotation; cameraDistance = 1400f / density }
             .clickable { onFlip() },
         shape = RoundedCornerShape(34.dp),
-        colors = CardDefaults.cardColors(containerColor = glassSurface(0.14f)),
+        containerColor = glassSurface(0.14f),
         border = glassBorder(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (rotation < 90f) {
@@ -1749,7 +1775,7 @@ private fun QuizScreen(section: SectionInfo, group: GroupInfo, onAnswer: (String
                 isPicked -> Color(0xFFA55448)
                 else -> glassSurface()
             }
-            Card(
+            GlassCard(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
                     .clickable(enabled = picked == null) {
                         picked = i
@@ -1758,9 +1784,8 @@ private fun QuizScreen(section: SectionInfo, group: GroupInfo, onAnswer: (String
                         onAnswer(q.wordId, ok)
                     },
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = container),
+                containerColor = container,
                 border = glassBorder(),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
             ) {
                 if (q.ltrOptions) {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
