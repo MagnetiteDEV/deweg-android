@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -57,11 +58,10 @@ import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -79,6 +79,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -394,12 +395,16 @@ private val practicalTopics = listOf(
 )
 
 class MainActivity : ComponentActivity() {
+    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             // Always the dark PWA palette (see DarkColors above).
             MaterialTheme(colorScheme = DarkColors) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides LayoutDirection.Rtl,
+                    LocalRippleConfiguration provides null,
+                ) {
                     Surface(modifier = Modifier.fillMaxSize()) { App() }
                 }
             }
@@ -639,7 +644,10 @@ private fun TopBar(title: String, subtitle: String, due: Int, showBack: Boolean,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showBack) {
-                IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+                Box(
+                    modifier = Modifier.size(40.dp).pressScale { onBack() },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت")
                 }
             }
@@ -761,7 +769,7 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
                         val enabled = t.screen !is Screen.Review || totalDue > 0
                         Column(
                             modifier = Modifier.weight(1f)
-                                .clickable(enabled = enabled) { onTab(t.screen) }
+                                .pressScale(enabled = enabled) { onTab(t.screen) }
                                 .padding(vertical = 8.dp, horizontal = 2.dp)
                                 .alpha(if (enabled) 1f else 0.45f),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -840,7 +848,7 @@ private fun RepoChip(title: String, sub: String, selected: Boolean, onClick: () 
                 BorderStroke(1.dp, Color.White.copy(alpha = if (selected) 0.25f else 0.14f)),
                 RoundedCornerShape(22.dp),
             )
-            .clickable { onClick() }
+            .pressScale { onClick() }
             .padding(horizontal = 17.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -854,7 +862,7 @@ private fun RepoChip(title: String, sub: String, selected: Boolean, onClick: () 
 @Composable
 private fun SectionCard(sec: SectionInfo, onClick: () -> Unit) {
     GlassCard(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
+        modifier = Modifier.fillMaxWidth().pressScale { onClick() },
         shape = RoundedCornerShape(26.dp),
         containerColor = glassSurface(),
         border = glassBorder(),
@@ -908,24 +916,49 @@ private fun SectionCard(sec: SectionInfo, onClick: () -> Unit) {
     }
 }
 
+
+/**
+ * Press feedback without ripple: slight scale-down while pressed, plus a
+ * thin border when keyboard/TalkBack focused (indication=null removes the
+ * default focus highlight, so focus must stay visible some other way).
+ */
+private fun Modifier.pressScale(enabled: Boolean = true, onClick: () -> Unit): Modifier = composed {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, label = "press")
+    this
+        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .border(
+            BorderStroke(1.5.dp, if (focused) AccentTeal else Color.Transparent),
+            RoundedCornerShape(16.dp),
+        )
+        .clickable(
+            enabled = enabled,
+            interactionSource = interaction,
+            indication = null,
+            onClick = onClick,
+        )
+}
+
 /**
  * Duolingo-style chunky button: solid face over a darker bottom edge;
  * pressing translates the face down onto the edge. Fixed height, safe
  * inside LazyColumn items.
  */
 @Composable
-private fun ChunkyButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun ChunkyButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, secondary: Boolean = false) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     Box(modifier = modifier.fillMaxWidth().height(62.dp)) {
         Box(
             modifier = Modifier.fillMaxWidth().height(56.dp).offset(y = 6.dp)
-                .background(DuoGreenDark, RoundedCornerShape(16.dp)),
+                .background(if (secondary) Color(0xFF24343D) else DuoGreenDark, RoundedCornerShape(16.dp)),
         )
         Box(
             modifier = Modifier.fillMaxWidth().height(56.dp)
                 .offset(y = if (pressed) 5.dp else 0.dp)
-                .background(DuoGreen, RoundedCornerShape(16.dp))
+                .background(if (secondary) Color(0xFF37464F) else DuoGreen, RoundedCornerShape(16.dp))
                 .clickable(interactionSource = interaction, indication = null) { onClick() },
             contentAlignment = Alignment.Center,
         ) {
@@ -948,7 +981,7 @@ private fun UnitBanner(section: SectionInfo, group: GroupInfo?, repo: String, on
                     Brush.verticalGradient(listOf(Color(0xFF35B45E), DuoGreen)),
                     RoundedCornerShape(18.dp),
                 )
-                .clickable { onClick() }
+                .pressScale { onClick() }
                 .padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1042,7 +1075,7 @@ private fun PathNode(
                 Box(
                     modifier = Modifier.size(74.dp).offset(y = bob.dp)
                         .background(face, CircleShape)
-                        .clickable { onClick() },
+                        .pressScale { onClick() },
                     contentAlignment = Alignment.Center,
                 ) {
                     when (state) {
@@ -1157,10 +1190,10 @@ private fun HomeScreen(
                 ) {
                     practicalTopics.forEach { topic ->
                         GlassCard(
-                            modifier = Modifier.clickable {
-                                val sec = list.firstOrNull { it.key == topic.secKey } ?: return@clickable
+                            modifier = Modifier.pressScale {
+                                val sec = list.firstOrNull { it.key == topic.secKey } ?: return@pressScale
                                 val group = groups(topic.secKey, storeJson).firstOrNull { it.id == topic.groupId }
-                                    ?: return@clickable
+                                    ?: return@pressScale
                                 onTopic(sec, group)
                             },
                             shape = RoundedCornerShape(22.dp),
@@ -1200,7 +1233,7 @@ private fun GradientButton(
         modifier = modifier
             .background(brush, RoundedCornerShape(18.dp))
             .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)), RoundedCornerShape(18.dp))
-            .clickable { onClick() }
+            .pressScale { onClick() }
             .padding(horizontal = 24.dp, vertical = 13.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -1273,17 +1306,17 @@ private fun PracticeScreen(
                     )
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
+                        ChunkyButton(
+                            text = "فلش‌کارت",
                             onClick = { onCards("فلش‌کارت ${sec.title}", sec.key, words(sec.key, "")) },
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(18.dp),
-                        ) { Text("فلش‌کارت") }
-                        OutlinedButton(
+                        )
+                        ChunkyButton(
+                            text = "آزمون",
                             onClick = { onQuiz(sec, allGroup) },
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(18.dp),
-                            border = glassBorder(),
-                        ) { Text("آزمون") }
+                            secondary = true,
+                        )
                     }
                 }
             }
@@ -1386,7 +1419,7 @@ private fun GroupsScreen(section: SectionInfo, storeJson: String, repo: String, 
     ) {
         items(list, key = { it.id }) { g ->
             GlassCard(
-                modifier = Modifier.fillMaxWidth().clickable { onGroup(g) },
+                modifier = Modifier.fillMaxWidth().pressScale { onGroup(g) },
                 shape = RoundedCornerShape(22.dp),
                 containerColor = glassSurface(),
                 border = glassBorder(),
@@ -1442,8 +1475,8 @@ private fun WordsScreen(
     }
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = onCards, modifier = Modifier.weight(1f), shape = RoundedCornerShape(18.dp)) { Text("فلش‌کارت") }
-            OutlinedButton(onClick = onQuiz, modifier = Modifier.weight(1f), shape = RoundedCornerShape(18.dp), border = glassBorder()) { Text("آزمون") }
+            ChunkyButton(text = "فلش‌کارت", onClick = onCards, modifier = Modifier.weight(1f))
+            ChunkyButton(text = "آزمون", onClick = onQuiz, modifier = Modifier.weight(1f), secondary = true)
         }
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
@@ -1459,7 +1492,7 @@ private fun WordsScreen(
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(list, key = { it.id }) { w ->
                 GlassCard(
-                    modifier = Modifier.fillMaxWidth().clickable { selected = w },
+                    modifier = Modifier.fillMaxWidth().pressScale { selected = w },
                     shape = RoundedCornerShape(20.dp),
                     containerColor = glassSurface(),
                     border = glassBorder(),
@@ -1479,7 +1512,10 @@ private fun WordsScreen(
                             }
                             Text(w.meaning, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                         }
-                        IconButton(onClick = { speak(w.speech) }) {
+                        Box(
+                            modifier = Modifier.size(40.dp).pressScale { speak(w.speech) },
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Icon(Icons.Filled.VolumeUp, contentDescription = "تلفظ")
                         }
                     }
@@ -1541,7 +1577,7 @@ private fun Flashcard(w: WordInfo, level: String, flipped: Boolean, speak: (Stri
     GlassCard(
         modifier = Modifier.fillMaxWidth().height(364.dp)
             .graphicsLayer { rotationY = rotation; cameraDistance = 1400f / density }
-            .clickable { onFlip() },
+            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onFlip() },
         shape = RoundedCornerShape(34.dp),
         containerColor = glassSurface(0.14f),
         border = glassBorder(),
@@ -1673,7 +1709,7 @@ private fun Flashcard(w: WordInfo, level: String, flipped: Boolean, speak: (Stri
                                     RoundedCornerShape(999.dp),
                                 )
                                 .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.23f)), RoundedCornerShape(999.dp))
-                                .clickable { speak(w.speech) },
+                                .pressScale { speak(w.speech) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -1829,7 +1865,7 @@ private fun QuizScreen(
             }
             GlassCard(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
-                    .clickable(enabled = picked == null) {
+                    .pressScale(enabled = picked == null) {
                         picked = i
                         val ok = isCorrect
                         if (ok) score++
@@ -1850,10 +1886,7 @@ private fun QuizScreen(
         }
         if (picked != null) {
             Spacer(Modifier.height(16.dp))
-            Button(
-                onClick = { index++; picked = null },
-                modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(18.dp),
-            ) { Text("پرسش بعدی") }
+            ChunkyButton(text = "پرسش بعدی", onClick = { index++; picked = null })
         }
     }
 }
