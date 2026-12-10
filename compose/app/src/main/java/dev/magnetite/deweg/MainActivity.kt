@@ -75,6 +75,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,6 +90,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -103,6 +105,7 @@ import uniffi.deweg_ffi.GroupInfo
 import uniffi.deweg_ffi.QuestionInfo
 import uniffi.deweg_ffi.SectionInfo
 import uniffi.deweg_ffi.WordInfo
+import uniffi.deweg_ffi.completeGroup
 import uniffi.deweg_ffi.dueWords
 import uniffi.deweg_ffi.grade
 import uniffi.deweg_ffi.groups
@@ -111,6 +114,10 @@ import uniffi.deweg_ffi.searchWords
 import uniffi.deweg_ffi.sections
 import uniffi.deweg_ffi.setRepository
 import uniffi.deweg_ffi.words
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
 import java.util.Locale
@@ -169,10 +176,9 @@ private fun levelTagBrush(key: String): Brush = when (key) {
 // Repository names (must match the native side) and persistence.
 private const val PREFS_NAME = "deweg_prefs"
 private const val KEY_REPO = "repository"
-private const val KEY_LAST_OPEN = "last_open_day"
-private const val KEY_STREAK = "streak_days"
 private const val REPO_CURRENT = "current"
 private const val REPO_STARTEN_WIR = "starten-wir"
+private const val PASS_RATIO = 0.8f
 
 // Glass tokens (pwa-port-spec.md): translucent white fills over the static
 // gradient backdrop. No backdrop blur is used anywhere, so scrolling and
@@ -348,7 +354,10 @@ private sealed interface Screen {
     data object Progress : Screen
     data class Groups(val section: SectionInfo) : Screen
     data class Words(val section: SectionInfo, val group: GroupInfo) : Screen
-    data class Cards(val title: String, val sec: String, val items: List<WordInfo>, val back: Screen = Screen.Home) : Screen
+    data class Cards(
+        val title: String, val sec: String, val items: List<WordInfo>, val back: Screen = Screen.Home,
+        val section: SectionInfo? = null, val group: GroupInfo? = null,
+    ) : Screen
     data class Quiz(val section: SectionInfo, val group: GroupInfo, val back: Screen = Screen.Home) : Screen
     data object Review : Screen
 }
@@ -419,7 +428,18 @@ private fun App() {
     val context = LocalContext.current
     val storeFile = remember { File(context.filesDir, "progress.json") }
     var storeJson by remember { mutableStateOf(if (storeFile.exists()) storeFile.readText() else "") }
-    val today = remember { LocalDate.now().toEpochDay() }
+    var today by remember { mutableStateOf(LocalDate.now().toEpochDay()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                today = LocalDate.now().toEpochDay()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val scope = rememberCoroutineScope()
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     val speak = rememberTts()
 
@@ -444,11 +464,17 @@ private fun App() {
     }
 
     fun save(json: String) {
+        // In-memory state updates synchronously (UI never races the disk);
+        // the file write is atomic (tmp + rename) off the main thread.
         storeJson = json
-        storeFile.writeText(json)
+        scope.launch(Dispatchers.IO) {
+            val tmp = File(storeFile.parent, "progress.json.tmp")
+            tmp.writeText(json)
+            tmp.renameTo(storeFile)
+        }
     }
 
-    val allSections = remember(storeJson, repo, repoReady) {
+    val allSections = remember(storeJson, repo, repoReady, today) {
         if (!repoReady) emptyList() else sections(storeJson, today)
     }
     val totalDue = allSections.sumOf { it.due.toInt() }
@@ -456,19 +482,9 @@ private fun App() {
     val currentLevel = (allSections.firstOrNull { it.mastered < it.wordCount }
         ?: allSections.firstOrNull())?.key?.uppercase() ?: "A1"
 
-    // Real day streak from SharedPreferences: opening the app on a new
-    // day extends it, a gap resets it to 1. No fabricated numbers.
-    var streak by remember { mutableStateOf(prefs.getInt(KEY_STREAK, 0)) }
-    LaunchedEffect(Unit) {
-        val last = prefs.getLong(KEY_LAST_OPEN, 0L)
-        val next = when {
-            last == today -> prefs.getInt(KEY_STREAK, 1).coerceAtLeast(1)
-            last == today - 1 -> prefs.getInt(KEY_STREAK, 0) + 1
-            else -> 1
-        }
-        prefs.edit().putLong(KEY_LAST_OPEN, today).putInt(KEY_STREAK, next).apply()
-        streak = next
-    }
+    // Single streak: the core SRS streak (days with answers), exposed
+    // per section by sections(); stale streaks already read as 0.
+    val streak = allSections.maxOfOrNull { it.streak.toInt() } ?: 0
 
     BackHandler(enabled = screen !is Screen.Home) {
         screen = backOf(screen)
@@ -530,19 +546,19 @@ private fun App() {
         Box(modifier = Modifier.padding(padding).fillMaxSize()) {
             when (val s = screen) {
                 Screen.Home -> HomeScreen(
-                    storeJson, today, repo,
+                    allSections, storeJson, today, repo,
                     onSwitchRepo = ::switchRepo,
                     onSection = { screen = Screen.Groups(it) },
                     onCards = { title, sec, items -> screen = Screen.Cards(title, sec, items, Screen.Home) },
                     onTopic = { sec, group -> screen = Screen.Words(sec, group) },
                 )
-                Screen.Learn -> LearnScreen(storeJson, today, repo, ::switchRepo) { screen = Screen.Groups(it) }
+                Screen.Learn -> LearnScreen(allSections, repo, ::switchRepo) { screen = Screen.Groups(it) }
                 Screen.Practice -> PracticeScreen(
-                    storeJson, today, repo,
+                    allSections, repo,
                     onCards = { title, sec, items -> screen = Screen.Cards(title, sec, items, Screen.Practice) },
                     onQuiz = { sec, group -> screen = Screen.Quiz(sec, group, Screen.Practice) },
                 )
-                Screen.Progress -> ProgressScreen(storeJson, today, repo)
+                Screen.Progress -> ProgressScreen(allSections)
                 is Screen.Groups -> GroupsScreen(s.section, storeJson, repo) { screen = Screen.Words(s.section, it) }
                 is Screen.Words -> WordsScreen(
                     s.section, s.group, speak,
@@ -551,16 +567,35 @@ private fun App() {
                             "فلش‌کارت", s.section.key,
                             words(s.section.key, s.group.id),
                             Screen.Words(s.section, s.group),
+                            section = s.section, group = s.group,
                         )
                     },
                     onQuiz = { screen = Screen.Quiz(s.section, s.group, Screen.Words(s.section, s.group)) },
                 )
-                is Screen.Cards -> CardsScreen(s.items, s.sec, speak) { word, correct ->
-                    save(grade(storeJson, s.sec, word.id, correct, today))
-                }
-                is Screen.Quiz -> QuizScreen(s.section, s.group) { wordId, correct ->
-                    save(grade(storeJson, s.section.key, wordId, correct, today))
-                }
+                is Screen.Cards -> CardsScreen(
+                    s.items, s.sec, speak,
+                    onGrade = { word, correct ->
+                        save(grade(storeJson, s.sec, word.id, correct, today))
+                    },
+                    onQuiz = if (s.section != null && s.group != null) {
+                        { screen = Screen.Quiz(s.section, s.group, Screen.Words(s.section, s.group)) }
+                    } else null,
+                )
+                is Screen.Quiz -> QuizScreen(
+                    s.section, s.group,
+                    onAnswer = { wordId, correct ->
+                        save(grade(storeJson, s.section.key, wordId, correct, today))
+                    },
+                    onFinish = { passed ->
+                        if (passed && s.group.id.isNotEmpty()) {
+                            save(completeGroup(storeJson, s.section.key, s.group.id))
+                        }
+                    },
+                    onNext = {
+                        val next = groups(s.section.key, storeJson).firstOrNull { !it.completed }
+                        screen = if (next != null) Screen.Words(s.section, next) else Screen.Home
+                    },
+                )
                 Screen.Review -> ReviewScreen(storeJson, today, repo, speak) { sec, word, correct ->
                     save(grade(storeJson, sec, word.id, correct, today))
                 }
@@ -1051,6 +1086,7 @@ private fun PathNode(
 
 @Composable
 private fun HomeScreen(
+    list: List<SectionInfo>,
     storeJson: String,
     today: Long,
     repo: String,
@@ -1059,13 +1095,12 @@ private fun HomeScreen(
     onCards: (String, String, List<WordInfo>) -> Unit,
     onTopic: (SectionInfo, GroupInfo) -> Unit,
 ) {
-    val list = remember(storeJson, repo) { sections(storeJson, today) }
     val totalDue = list.sumOf { it.due.toInt() }
     val heroSec = list.firstOrNull { it.mastered < it.wordCount } ?: list.firstOrNull()
     val pathGroups = remember(storeJson, repo, heroSec?.key) {
         if (heroSec == null) emptyList() else groups(heroSec.key, storeJson)
     }
-    val currentIndex = pathGroups.indexOfFirst { it.seen < it.wordCount }
+    val currentIndex = pathGroups.indexOfFirst { !it.completed }
         .let { if (it < 0) pathGroups.lastIndex else it }
     val currentGroup = pathGroups.getOrNull(currentIndex)
     LazyColumn(
@@ -1081,7 +1116,7 @@ private fun HomeScreen(
             }
             itemsIndexed(pathGroups, key = { _, g -> g.id }) { index, group ->
                 val state = when {
-                    group.wordCount > 0u && group.seen >= group.wordCount -> 0
+                    group.completed -> 0
                     index == currentIndex -> 1
                     else -> 2
                 }
@@ -1180,8 +1215,7 @@ private fun GradientButton(
 }
 
 @Composable
-private fun LearnScreen(storeJson: String, today: Long, repo: String, onSwitchRepo: (String) -> Unit, onSection: (SectionInfo) -> Unit) {
-    val list = remember(storeJson, repo) { sections(storeJson, today) }
+private fun LearnScreen(list: List<SectionInfo>, repo: String, onSwitchRepo: (String) -> Unit, onSection: (SectionInfo) -> Unit) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1204,14 +1238,12 @@ private fun LearnScreen(storeJson: String, today: Long, repo: String, onSwitchRe
 
 @Composable
 private fun PracticeScreen(
-    storeJson: String,
-    today: Long,
+    list: List<SectionInfo>,
     repo: String,
     onCards: (String, String, List<WordInfo>) -> Unit,
     onQuiz: (SectionInfo, GroupInfo) -> Unit,
 ) {
-    val list = remember(storeJson, repo) { sections(storeJson, today) }
-    val allGroup = GroupInfo("", "", "همه واژه‌ها", "🎯", 0u, 0u)
+    val allGroup = GroupInfo("", "", "همه واژه‌ها", "🎯", 0u, 0u, false)
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1260,8 +1292,7 @@ private fun PracticeScreen(
 }
 
 @Composable
-private fun ProgressScreen(storeJson: String, today: Long, repo: String) {
-    val list = remember(storeJson, repo) { sections(storeJson, today) }
+private fun ProgressScreen(list: List<SectionInfo>) {
     val totalWords = list.sumOf { it.wordCount.toInt() }
     val totalMastered = list.sumOf { it.mastered.toInt() }
     val totalDue = list.sumOf { it.due.toInt() }
@@ -1386,7 +1417,7 @@ private fun GroupsScreen(section: SectionInfo, storeJson: String, repo: String, 
                         }
                     }
                     Text(
-                        "${faDigits(g.seen.toInt())}/${faDigits(g.wordCount.toInt())}",
+                        "${faDigits(g.mastered.toInt())}/${faDigits(g.wordCount.toInt())}",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 13.sp,
                     )
@@ -1680,7 +1711,10 @@ private fun LevelBadge(level: String) {
 }
 
 @Composable
-private fun CardsScreen(items: List<WordInfo>, secKey: String, speak: (String) -> Unit, onGrade: (WordInfo, Boolean) -> Unit) {
+private fun CardsScreen(
+    items: List<WordInfo>, secKey: String, speak: (String) -> Unit,
+    onGrade: (WordInfo, Boolean) -> Unit, onQuiz: (() -> Unit)? = null,
+) {
     var index by remember { mutableStateOf(0) }
     var flipped by remember { mutableStateOf(false) }
     if (items.isEmpty()) {
@@ -1695,6 +1729,10 @@ private fun CardsScreen(items: List<WordInfo>, secKey: String, speak: (String) -
                 Text("تمرین تمام شد.", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 Text("پیشرفتت ذخیره شد.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (onQuiz != null) {
+                    Spacer(Modifier.height(20.dp))
+                    ChunkyButton(text = "برو به آزمون", onClick = onQuiz)
+                }
             }
         }
         return
@@ -1734,8 +1772,13 @@ private fun CardsScreen(items: List<WordInfo>, secKey: String, speak: (String) -
 }
 
 @Composable
-private fun QuizScreen(section: SectionInfo, group: GroupInfo, onAnswer: (String, Boolean) -> Unit) {
-    val questions: List<QuestionInfo> = remember {
+private fun QuizScreen(
+    section: SectionInfo, group: GroupInfo,
+    onAnswer: (String, Boolean) -> Unit,
+    onFinish: (Boolean) -> Unit,
+    onNext: () -> Unit,
+) {
+    val questions: List<QuestionInfo> = remember(group.id) {
         quiz(section.key, group.id, System.currentTimeMillis().toULong())
     }
     var index by remember { mutableStateOf(0) }
@@ -1748,14 +1791,23 @@ private fun QuizScreen(section: SectionInfo, group: GroupInfo, onAnswer: (String
         return
     }
     if (index >= questions.size) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val passed = score >= questions.size * PASS_RATIO
+        LaunchedEffect(Unit) { onFinish(passed) }
+        Box(modifier = Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("نتیجه آزمون", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (passed) "درس کامل شد! 🎉" else "کمی دیگر تمرین کن",
+                    fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                )
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "${faDigits(score)} پاسخ درست از ${faDigits(questions.size)} پرسش",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (passed) {
+                    Spacer(Modifier.height(20.dp))
+                    ChunkyButton(text = "درس بعدی", onClick = onNext)
+                }
             }
         }
         return

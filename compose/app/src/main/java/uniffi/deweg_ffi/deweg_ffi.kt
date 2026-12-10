@@ -731,6 +731,8 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -746,6 +748,8 @@ internal interface UniffiLib : Library {
         
     }
 
+    fun uniffi_deweg_ffi_fn_func_complete_group(`storeJson`: RustBuffer.ByValue,`sec`: RustBuffer.ByValue,`group`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_deweg_ffi_fn_func_current_repository(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_deweg_ffi_fn_func_due_words(`sec`: RustBuffer.ByValue,`storeJson`: RustBuffer.ByValue,`today`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -878,6 +882,8 @@ internal interface UniffiLib : Library {
     ): Unit
     fun ffi_deweg_ffi_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_deweg_ffi_checksum_func_complete_group(
+    ): Short
     fun uniffi_deweg_ffi_checksum_func_current_repository(
     ): Short
     fun uniffi_deweg_ffi_checksum_func_due_words(
@@ -915,6 +921,9 @@ private fun uniffiCheckContractApiVersion(lib: UniffiLib) {
 
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: UniffiLib) {
+    if (lib.uniffi_deweg_ffi_checksum_func_complete_group() != 62606.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_deweg_ffi_checksum_func_current_repository() != 58349.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1149,7 +1158,14 @@ data class GroupInfo (
     var `fa`: kotlin.String, 
     var `emoji`: kotlin.String, 
     var `wordCount`: kotlin.UInt, 
-    var `seen`: kotlin.UInt
+    /**
+     * Words mastered by SRS (was misleadingly named `seen`).
+     */
+    var `mastered`: kotlin.UInt, 
+    /**
+     * Lesson passed at least once (path progression, separate from SRS).
+     */
+    var `completed`: kotlin.Boolean
 ) {
     
     companion object
@@ -1167,6 +1183,7 @@ public object FfiConverterTypeGroupInfo: FfiConverterRustBuffer<GroupInfo> {
             FfiConverterString.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -1176,7 +1193,8 @@ public object FfiConverterTypeGroupInfo: FfiConverterRustBuffer<GroupInfo> {
             FfiConverterString.allocationSize(value.`fa`) +
             FfiConverterString.allocationSize(value.`emoji`) +
             FfiConverterUInt.allocationSize(value.`wordCount`) +
-            FfiConverterUInt.allocationSize(value.`seen`)
+            FfiConverterUInt.allocationSize(value.`mastered`) +
+            FfiConverterBoolean.allocationSize(value.`completed`)
     )
 
     override fun write(value: GroupInfo, buf: ByteBuffer) {
@@ -1185,7 +1203,8 @@ public object FfiConverterTypeGroupInfo: FfiConverterRustBuffer<GroupInfo> {
             FfiConverterString.write(value.`fa`, buf)
             FfiConverterString.write(value.`emoji`, buf)
             FfiConverterUInt.write(value.`wordCount`, buf)
-            FfiConverterUInt.write(value.`seen`, buf)
+            FfiConverterUInt.write(value.`mastered`, buf)
+            FfiConverterBoolean.write(value.`completed`, buf)
     }
 }
 
@@ -1243,7 +1262,12 @@ data class SectionInfo (
     var `groupCount`: kotlin.UInt, 
     var `due`: kotlin.UInt, 
     var `learning`: kotlin.UInt, 
-    var `mastered`: kotlin.UInt
+    var `mastered`: kotlin.UInt, 
+    /**
+     * Core SRS streak (days with answers); 0 when stale (no answer
+     * today or yesterday), so the UI needs no second streak counter.
+     */
+    var `streak`: kotlin.UInt
 ) {
     
     companion object
@@ -1263,6 +1287,7 @@ public object FfiConverterTypeSectionInfo: FfiConverterRustBuffer<SectionInfo> {
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
         )
     }
 
@@ -1274,7 +1299,8 @@ public object FfiConverterTypeSectionInfo: FfiConverterRustBuffer<SectionInfo> {
             FfiConverterUInt.allocationSize(value.`groupCount`) +
             FfiConverterUInt.allocationSize(value.`due`) +
             FfiConverterUInt.allocationSize(value.`learning`) +
-            FfiConverterUInt.allocationSize(value.`mastered`)
+            FfiConverterUInt.allocationSize(value.`mastered`) +
+            FfiConverterUInt.allocationSize(value.`streak`)
     )
 
     override fun write(value: SectionInfo, buf: ByteBuffer) {
@@ -1286,6 +1312,7 @@ public object FfiConverterTypeSectionInfo: FfiConverterRustBuffer<SectionInfo> {
             FfiConverterUInt.write(value.`due`, buf)
             FfiConverterUInt.write(value.`learning`, buf)
             FfiConverterUInt.write(value.`mastered`, buf)
+            FfiConverterUInt.write(value.`streak`, buf)
     }
 }
 
@@ -1527,7 +1554,16 @@ public object FfiConverterSequenceTypeWordInfo: FfiConverterRustBuffer<List<Word
             FfiConverterTypeWordInfo.write(it, buf)
         }
     }
-} fun `currentRepository`(): kotlin.String {
+} fun `completeGroup`(`storeJson`: kotlin.String, `sec`: kotlin.String, `group`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_deweg_ffi_fn_func_complete_group(
+        FfiConverterString.lower(`storeJson`),FfiConverterString.lower(`sec`),FfiConverterString.lower(`group`),_status)
+}
+    )
+    }
+    
+ fun `currentRepository`(): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_deweg_ffi_fn_func_current_repository(
