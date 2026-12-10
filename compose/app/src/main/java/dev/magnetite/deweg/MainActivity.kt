@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -42,6 +43,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -50,7 +53,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Refresh
@@ -89,6 +91,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -119,6 +122,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.time.LocalDate
 import java.util.Locale
@@ -416,15 +421,24 @@ class MainActivity : ComponentActivity() {
 private fun rememberTts(): (String) -> Unit {
     val context = LocalContext.current
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+    var ready by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
-        val engine = TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) tts?.language = Locale.GERMAN
+        var engine: TextToSpeech? = null
+        engine = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                // Only speak when German is actually available; a missing
+                // voice pack must be a safe no-op, not wrong-language TTS.
+                val result = engine?.setLanguage(Locale.GERMAN)
+                ready = result != null &&
+                    result != TextToSpeech.LANG_MISSING_DATA &&
+                    result != TextToSpeech.LANG_NOT_SUPPORTED
+            }
         }
         tts = engine
         onDispose { engine.shutdown() }
     }
     return { text ->
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "deweg")
+        if (ready) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "deweg")
     }
 }
 
@@ -432,7 +446,20 @@ private fun rememberTts(): (String) -> Unit {
 private fun App() {
     val context = LocalContext.current
     val storeFile = remember { File(context.filesDir, "progress.json") }
-    var storeJson by remember { mutableStateOf(if (storeFile.exists()) storeFile.readText() else "") }
+    var storeJson by remember {
+        mutableStateOf(
+            if (storeFile.exists()) {
+                val text = storeFile.readText()
+                // Suspicious progress file: keep a .bak copy before any
+                // save can overwrite it (native grade() also refuses to
+                // overwrite unparseable JSON, returning it unchanged).
+                if (text.isNotBlank() && !text.trimStart().startsWith("{")) {
+                    runCatching { File(storeFile.parent, "progress.json.bak").writeText(text) }
+                }
+                text
+            } else ""
+        )
+    }
     var today by remember { mutableStateOf(LocalDate.now().toEpochDay()) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -468,14 +495,21 @@ private fun App() {
         screen = Screen.Home
     }
 
+    val saveMutex = remember { Mutex() }
     fun save(json: String) {
         // In-memory state updates synchronously (UI never races the disk);
-        // the file write is atomic (tmp + rename) off the main thread.
+        // writes are serialized with a Mutex (one shared tmp file) and
+        // atomic (tmp + rename, checked, direct-write fallback).
         storeJson = json
         scope.launch(Dispatchers.IO) {
-            val tmp = File(storeFile.parent, "progress.json.tmp")
-            tmp.writeText(json)
-            tmp.renameTo(storeFile)
+            saveMutex.withLock {
+                val tmp = File(storeFile.parent, "progress.json.tmp")
+                tmp.writeText(json)
+                if (!tmp.renameTo(storeFile)) {
+                    storeFile.writeText(json)
+                    tmp.delete()
+                }
+            }
         }
     }
 
@@ -762,13 +796,14 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
                         )
                         .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)), RoundedCornerShape(999.dp)),
                 )
-                Row(modifier = Modifier.fillMaxWidth()) {
+                Row(modifier = Modifier.fillMaxWidth().selectableGroup()) {
                     tabs.asReversed().forEach { t ->
                         val i = tabs.indexOf(t)
                         val selected = i == index
                         val enabled = t.screen !is Screen.Review || totalDue > 0
                         Column(
                             modifier = Modifier.weight(1f)
+                                .selectable(selected = selected, enabled = enabled, role = Role.Tab) { onTab(t.screen) }
                                 .pressScale(enabled = enabled) { onTab(t.screen) }
                                 .padding(vertical = 8.dp, horizontal = 2.dp)
                                 .alpha(if (enabled) 1f else 0.45f),
@@ -803,21 +838,21 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
 
 /** Repository switcher: shown on Home and in Learn. */
 @Composable
-private fun RepoSwitcher(repo: String, onSwitch: (String) -> Unit) {
+private fun RepoSwitcher(repo: String, totalWords: Int, onSwitch: (String) -> Unit) {
     Column {
         Text("مخزن واژه‌ها", fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             RepoChip(
                 title = "مخزن فعلی",
-                sub = "${faDigits(4785)} واژه",
+                sub = if (repo == REPO_CURRENT) "${faDigits(totalWords)} واژه" else "A1 تا B2",
                 selected = repo == REPO_CURRENT,
                 onClick = { onSwitch(REPO_CURRENT) },
                 modifier = Modifier.weight(1f),
             )
             RepoChip(
                 title = "Starten wir!",
-                sub = "A1–B1 لکسیون + B2 Goethe",
+                sub = if (repo == REPO_STARTEN_WIR) "${faDigits(totalWords)} واژه · لکسیون" else "A1–B1 لکسیون + B2 Goethe",
                 selected = repo == REPO_STARTEN_WIR,
                 onClick = { onSwitch(REPO_STARTEN_WIR) },
                 modifier = Modifier.weight(1f),
@@ -1014,7 +1049,7 @@ private fun UnitBanner(section: SectionInfo, group: GroupInfo?, repo: String, on
 /**
  * One zigzag path node: chunky circle with bottom edge. Completed =
  * green check, current = yellow star with gentle bobbing, upcoming =
- * grey lock. Every node stays tappable and opens its group's words.
+ * grey preview (tappable, labelled «پیش‌نمایش», no fake lock).
  * Explicit heights only — nothing here may fill the list item.
  */
 @Composable
@@ -1058,13 +1093,20 @@ private fun PathNode(
             modifier = Modifier.offset(x = offsetDp.dp).width(96.dp).height(92.dp),
             contentAlignment = Alignment.TopCenter,
         ) {
-            if (state == 1) {
+            if (state == 1 || state == 2) {
                 Box(
                     modifier = Modifier.offset(y = bob.dp)
-                        .background(Color.White, RoundedCornerShape(10.dp))
+                        .background(
+                            if (state == 1) Color.White else DuoLocked,
+                            RoundedCornerShape(10.dp),
+                        )
                         .padding(horizontal = 10.dp, vertical = 3.dp),
                 ) {
-                    Text("شروع کن", color = DuoGreenDark, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                    Text(
+                        if (state == 1) "شروع کن" else "پیش‌نمایش",
+                        color = if (state == 1) DuoGreenDark else Color(0xFFB9CBD4),
+                        fontSize = 12.sp, fontWeight = FontWeight.Black,
+                    )
                 }
             }
             Box(modifier = Modifier.offset(y = 26.dp).size(74.dp)) {
@@ -1091,11 +1133,9 @@ private fun PathNode(
                             tint = Color(0xFF7A5200),
                             modifier = Modifier.size(34.dp),
                         )
-                        else -> Icon(
-                            Icons.Filled.Lock,
-                            contentDescription = null,
-                            tint = Color(0xFF8AA0AB),
-                            modifier = Modifier.size(28.dp),
+                        else -> Text(
+                            "👀",
+                            fontSize = 26.sp,
                         )
                     }
                 }
@@ -1178,7 +1218,7 @@ private fun HomeScreen(
                 )
             }
         }
-        item { RepoSwitcher(repo, onSwitchRepo) }
+        item { RepoSwitcher(repo, list.sumOf { it.wordCount.toInt() }, onSwitchRepo) }
         // Practical topics exist only in the current repository.
         if (repo == REPO_CURRENT) {
             item {
@@ -1262,7 +1302,7 @@ private fun LearnScreen(list: List<SectionInfo>, repo: String, onSwitchRepo: (St
             )
             Spacer(Modifier.height(8.dp))
         }
-        item { RepoSwitcher(repo, onSwitchRepo) }
+        item { RepoSwitcher(repo, list.sumOf { it.wordCount.toInt() }, onSwitchRepo) }
         items(list, key = { it.key }) { sec ->
             SectionCard(sec) { onSection(sec) }
         }
@@ -1412,7 +1452,7 @@ private fun StatCard(value: String, label: String, modifier: Modifier = Modifier
 
 @Composable
 private fun GroupsScreen(section: SectionInfo, storeJson: String, repo: String, onGroup: (GroupInfo) -> Unit) {
-    val list = remember(storeJson, repo) { groups(section.key, storeJson) }
+    val list = remember(section.key, storeJson, repo) { groups(section.key, storeJson) }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1468,10 +1508,11 @@ private fun WordsScreen(
     onCards: () -> Unit,
     onQuiz: () -> Unit,
 ) {
-    var query by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf<WordInfo?>(null) }
-    val list = remember(query) {
-        if (query.isBlank()) words(section.key, group.id) else searchWords(section.key, query)
+    var query by remember(section.key, group.id) { mutableStateOf("") }
+    var selected by remember(section.key, group.id) { mutableStateOf<WordInfo?>(null) }
+    val list = remember(section.key, group.id, query) {
+        if (query.isBlank()) words(section.key, group.id)
+        else searchWords(section.key, group.id, query)
     }
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1488,7 +1529,39 @@ private fun WordsScreen(
             singleLine = true,
             shape = RoundedCornerShape(20.dp),
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (query.isBlank()) "${faDigits(list.size)} واژه"
+                else "${faDigits(list.size)} نتیجه در این گروه",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+            )
+            if (query.isNotEmpty()) {
+                TextButton(onClick = { query = "" }) { Text("پاک کن") }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        if (list.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("نتیجه‌ای در این گروه پیدا نشد.", fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "جست‌وجو فقط داخل همین گروه است.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                    )
+                }
+            }
+        }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(list, key = { it.id }) { w ->
                 GlassCard(
@@ -1575,7 +1648,7 @@ private fun Flashcard(w: WordInfo, level: String, flipped: Boolean, speak: (Stri
         label = "flip",
     )
     GlassCard(
-        modifier = Modifier.fillMaxWidth().height(364.dp)
+        modifier = Modifier.fillMaxWidth().heightIn(min = 280.dp, max = 364.dp)
             .graphicsLayer { rotationY = rotation; cameraDistance = 1400f / density }
             .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onFlip() },
         shape = RoundedCornerShape(34.dp),
@@ -1751,8 +1824,9 @@ private fun CardsScreen(
     items: List<WordInfo>, secKey: String, speak: (String) -> Unit,
     onGrade: (WordInfo, Boolean) -> Unit, onQuiz: (() -> Unit)? = null,
 ) {
-    var index by remember { mutableStateOf(0) }
-    var flipped by remember { mutableStateOf(false) }
+    val deckKey = "$secKey:${items.size}:${items.firstOrNull()?.id}:${items.lastOrNull()?.id}"
+    var index by remember(deckKey) { mutableStateOf(0) }
+    var flipped by remember(deckKey) { mutableStateOf(false) }
     if (items.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text("واژه‌ای برای تمرین نیست.")
@@ -1814,12 +1888,15 @@ private fun QuizScreen(
     onFinish: (Boolean) -> Unit,
     onNext: () -> Unit,
 ) {
-    val questions: List<QuestionInfo> = remember(group.id) {
-        quiz(section.key, group.id, System.currentTimeMillis().toULong())
+    var sessionSeed by remember(section.key, group.id) {
+        mutableStateOf(System.currentTimeMillis())
     }
-    var index by remember { mutableStateOf(0) }
-    var picked by remember { mutableStateOf<Int?>(null) }
-    var score by remember { mutableStateOf(0) }
+    val questions: List<QuestionInfo> = remember(section.key, group.id, sessionSeed) {
+        quiz(section.key, group.id, sessionSeed.toULong())
+    }
+    var index by remember(section.key, group.id, sessionSeed) { mutableStateOf(0) }
+    var picked by remember(section.key, group.id, sessionSeed) { mutableStateOf<Int?>(null) }
+    var score by remember(section.key, group.id, sessionSeed) { mutableStateOf(0) }
     if (questions.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text("برای این گروه آزمون ساخته نشد.")
@@ -1840,10 +1917,16 @@ private fun QuizScreen(
                     "${faDigits(score)} پاسخ درست از ${faDigits(questions.size)} پرسش",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Spacer(Modifier.height(20.dp))
                 if (passed) {
-                    Spacer(Modifier.height(20.dp))
                     ChunkyButton(text = "درس بعدی", onClick = onNext)
+                    Spacer(Modifier.height(10.dp))
                 }
+                ChunkyButton(
+                    text = "آزمون دوباره",
+                    onClick = { sessionSeed = System.currentTimeMillis() },
+                    secondary = true,
+                )
             }
         }
         return
@@ -1899,26 +1982,40 @@ private fun ReviewScreen(
     speak: (String) -> Unit,
     onGrade: (String, WordInfo, Boolean) -> Unit,
 ) {
-    val due = remember(storeJson, repo) {
+    // Fixed session queue (v3.7.0): built ONCE per session from the
+    // store snapshot at session start. Grading updates storeJson (and
+    // persists progress) but must NOT rebuild/shift the active queue —
+    // the old remember(storeJson) removed the just-answered card while
+    // index++ also advanced, skipping the next card. A new queue is
+    // built only on repo/day change or explicit restart.
+    var sessionId by remember(repo, today) { mutableStateOf(0) }
+    val due = remember(repo, today, sessionId) {
         listOf("a1", "a2", "b1", "b2").flatMap { sec ->
             dueWords(sec, storeJson, today).map { sec to it }
         }
     }
-    if (due.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    var index by remember(repo, today, sessionId) { mutableStateOf(0) }
+    var flipped by remember(repo, today, sessionId) { mutableStateOf(false) }
+    if (due.isEmpty() || index >= due.size) {
+        Box(modifier = Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("مروری برای امروز نداری.", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (due.isEmpty()) "مروری برای امروز نداری." else "مرور امروز تمام شد. 🎉",
+                    fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                )
                 Spacer(Modifier.height(6.dp))
-                Text("از صفحه خانه یک سطح را تمرین کن.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (due.isEmpty()) "از صفحه خانه یک سطح را تمرین کن."
+                    else "پیشرفتت ذخیره شد.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(20.dp))
+                ChunkyButton(
+                    text = "شروع مرور تازه",
+                    onClick = { sessionId++ },
+                    secondary = true,
+                )
             }
-        }
-        return
-    }
-    var index by remember { mutableStateOf(0) }
-    var flipped by remember { mutableStateOf(false) }
-    if (index >= due.size) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("مرور امروز تمام شد.", fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
         return
     }

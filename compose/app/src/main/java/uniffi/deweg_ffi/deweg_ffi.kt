@@ -760,7 +760,7 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_deweg_ffi_fn_func_quiz(`sec`: RustBuffer.ByValue,`group`: RustBuffer.ByValue,`seed`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    fun uniffi_deweg_ffi_fn_func_search_words(`sec`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    fun uniffi_deweg_ffi_fn_func_search_words(`sec`: RustBuffer.ByValue,`group`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_deweg_ffi_fn_func_sections(`storeJson`: RustBuffer.ByValue,`today`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -939,7 +939,7 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_deweg_ffi_checksum_func_quiz() != 16798.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_deweg_ffi_checksum_func_search_words() != 47275.toShort()) {
+    if (lib.uniffi_deweg_ffi_checksum_func_search_words() != 17307.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_deweg_ffi_checksum_func_sections() != 16019.toShort()) {
@@ -1608,11 +1608,11 @@ public object FfiConverterSequenceTypeWordInfo: FfiConverterRustBuffer<List<Word
     )
     }
     
- fun `searchWords`(`sec`: kotlin.String, `query`: kotlin.String): List<WordInfo> {
+ fun `searchWords`(`sec`: kotlin.String, `group`: kotlin.String, `query`: kotlin.String): List<WordInfo> {
             return FfiConverterSequenceTypeWordInfo.lift(
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_deweg_ffi_fn_func_search_words(
-        FfiConverterString.lower(`sec`),FfiConverterString.lower(`query`),_status)
+        FfiConverterString.lower(`sec`),FfiConverterString.lower(`group`),FfiConverterString.lower(`query`),_status)
 }
     )
     }
