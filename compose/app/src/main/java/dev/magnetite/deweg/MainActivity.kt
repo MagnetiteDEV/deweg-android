@@ -88,6 +88,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -1479,6 +1480,28 @@ private fun ProgressScreen(list: List<SectionInfo>) {
                     Spacer(Modifier.height(10.dp))
                     GradientProgressBar(
                         if (sec.wordCount > 0u) sec.mastered.toFloat() / sec.wordCount.toFloat() else 0f,
+                    )
+                }
+            }
+        }
+        item {
+            val uriHandler = LocalUriHandler.current
+            GlassCard(
+                modifier = Modifier.fillMaxWidth().pressScale {
+                    uriHandler.openUri("https://github.com/MagnetiteDEV")
+                },
+                shape = RoundedCornerShape(26.dp),
+                containerColor = glassSurface(),
+                border = glassBorder(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("توسعه‌دهنده", fontSize = 13.sp, color = AccentTeal, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text("MagnetiteDEV", fontSize = 18.sp, fontWeight = FontWeight.Black)
+                    Text(
+                        "github.com/MagnetiteDEV",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
                     )
                 }
             }
