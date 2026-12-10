@@ -7,11 +7,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -28,7 +25,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -130,54 +126,60 @@ import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.roundToInt
 
-// PWA dark palette only (pwa-port-spec.md): the user rejected the bright
-// pastel look. The app is always dark, in both system modes.
+// Premium redesign tokens (v3.8.0, user-approved preview): layered deep
+// navy/teal/emerald/purple gradient, restrained glass on key surfaces only,
+// emerald primary, royal-purple current node. Always dark.
+private object Tokens {
+    val Text = Color(0xFFEEF3FA)
+    val Muted = Color(0xFFC3D2E4)
+    val Emerald = Color(0xFF22C58B)
+    val EmeraldDeep = Color(0xFF0E9F6E)
+    val EmeraldEdge = Color(0xFF0A6B4A)
+    val Purple = Color(0xFF7C5CFF)
+    val PurpleDeep = Color(0xFF4F46E5)
+    val PurpleEdge = Color(0xFF3730A3)
+    val RadiusCard = 20.dp
+    val RadiusButton = 15.dp
+    val RadiusNav = 22.dp
+    val Space = 16.dp
+    val MotionMs = 200
+}
+
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF8FC7B2),
-    onPrimary = Color(0xFF06231C),
-    primaryContainer = Color(0xFF234A3E),
-    onPrimaryContainer = Color(0xFFCDEEDD),
-    background = Color(0xFF131F24),
-    surface = Color(0xFF1B2624),
-    onSurface = Color(0xFFEEF4F1),
-    onSurfaceVariant = Color(0xFFEEF4F1).copy(alpha = 0.72f),
-    error = Color(0xFFDA9A8D),
-    errorContainer = Color(0xFFA55448),
+    primary = Tokens.Emerald,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFF0B3D2E),
+    onPrimaryContainer = Color(0xFFC9F2DF),
+    background = Color(0xFF0A1230),
+    surface = Color(0xFF14213A),
+    onSurface = Tokens.Text,
+    onSurfaceVariant = Tokens.Muted,
+    error = Color(0xFFFF9DB0),
+    errorContainer = Color(0xFF7A2E3E),
 )
 
-// PWA accent tokens.
-private val AccentTeal = Color(0xFF8FC7B2)
-private val AccentBlue = Color(0xFF8FB8CC)
-private val AccentWarm = Color(0xFFD6AB7A)
-private val MeaningGreen = Color(0xFFC4E6D7)
-// Duolingo-style chunky palette (v3.5.0); bottom greens deliberately
-// deeper than Duolingo's bright #58CC02 at the user's request.
-private val DuoGreen = Color(0xFF2E9E4F)
-private val DuoGreenDark = Color(0xFF1F7A3D)
-private val DuoYellow = Color(0xFFFFC800)
-private val DuoYellowDark = Color(0xFFE0A800)
-private val DuoLocked = Color(0xFF37464F)
-private val DuoLockedDark = Color(0xFF2B383F)
-// learn-deutsch gender colour coding: der blue, die red, das green.
-private val ArticleDer = Color(0xFF6FA8FF)
-private val ArticleDie = Color(0xFFFF7A8A)
-private val ArticleDas = Color(0xFF57CC7A)
+private val AccentTeal = Color(0xFF5EEAD4)
+private val AccentBlue = Color(0xFF8FC7FF)
+private val AccentWarm = Color(0xFFE2B478)
+private val MeaningGreen = Color(0xFFC9F2DF)
+// Article colours, readable on the dark gradient.
+private val ArticleDer = Color(0xFF8FC7FF)
+private val ArticleDie = Color(0xFFFF9DB0)
+private val ArticleDas = Color(0xFF7FD1B9)
 private val PrimaryGradient = Brush.linearGradient(
-    listOf(Color(0xFF2F7D6B).copy(alpha = 0.92f), Color(0xFF2E5F7A).copy(alpha = 0.92f)),
+    listOf(Tokens.Emerald, Tokens.EmeraldDeep),
 )
-private val KnowGradient = Brush.linearGradient(
-    listOf(Color(0xFF2F7D6B).copy(alpha = 0.95f), Color(0xFF276857).copy(alpha = 0.95f)),
-)
+private val KnowGradient = PrimaryGradient
 private val DunnoGradient = Brush.linearGradient(
-    listOf(Color(0xFFA55448).copy(alpha = 0.95f), Color(0xFF8C3E3A).copy(alpha = 0.95f)),
+    listOf(Color(0xFFB23A3A).copy(alpha = 0.95f), Color(0xFF8C2E2E).copy(alpha = 0.95f)),
 )
 
-/** Per-level tag gradients from the PWA spec. */
+/** Per-level tag gradients in the premium palette. */
 private fun levelTagBrush(key: String): Brush = when (key) {
-    "a1" -> Brush.linearGradient(listOf(Color(0xFF2F7D6B), Color(0xFF276857)))
-    "a2" -> Brush.linearGradient(listOf(Color(0xFF4A7D99), Color(0xFF2E5F7A)))
-    "b1" -> Brush.linearGradient(listOf(Color(0xFFB07A3F), Color(0xFF9C5A33)))
-    else -> Brush.linearGradient(listOf(Color(0xFF9A5F74), Color(0xFF7D475E)))
+    "a1" -> Brush.linearGradient(listOf(Tokens.Emerald, Tokens.EmeraldDeep))
+    "a2" -> Brush.linearGradient(listOf(Color(0xFF2E6EFF), Color(0xFF1D4ED8)))
+    "b1" -> Brush.linearGradient(listOf(Tokens.Purple, Tokens.PurpleDeep))
+    else -> Brush.linearGradient(listOf(Color(0xFF9A5FCE), Color(0xFF6D28D9)))
 }
 
 // Repository names (must match the native side) and persistence.
@@ -190,16 +192,16 @@ private const val PASS_RATIO = 0.8f
 // Glass tokens (pwa-port-spec.md): translucent white fills over the static
 // gradient backdrop. No backdrop blur is used anywhere, so scrolling and
 // animations stay cheap.
-private fun glassSurface(alpha: Float = 0.09f): Color = Color.White.copy(alpha = alpha)
+private fun glassSurface(alpha: Float = 0.08f): Color = Color.White.copy(alpha = alpha)
 
 private fun glassBorder(): BorderStroke {
     return BorderStroke(
         1.dp,
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.45f),
-                Color.White.copy(alpha = 0.23f),
-                Color.White.copy(alpha = 0.25f),
+                Color.White.copy(alpha = 0.16f),
+                Color.White.copy(alpha = 0.16f),
+                Color.White.copy(alpha = 0.18f),
             ),
         ),
     )
@@ -238,13 +240,12 @@ private fun GlassBackdrop() {
     var size by remember { mutableStateOf(IntSize.Zero) }
     val brush = remember(size) {
         val stops = listOf(
-            0.0f to Color(0xFF131F24),
-            0.45f to Color(0xFF16262C),
-            0.78f to Color(0xFF142128),
-            1.0f to Color(0xFF101A1F),
+            0.0f to Color(0xFF0A1230),
+            0.38f to Color(0xFF0D2B3A),
+            0.68f to Color(0xFF0B3D2E),
+            1.0f to Color(0xFF241245),
         )
         if (size.width > 0 && size.height > 0) {
-            // 160° in CSS: from top-right toward bottom-left.
             Brush.linearGradient(
                 *stops.toTypedArray(),
                 start = Offset(size.width * 0.85f, 0f),
@@ -254,7 +255,43 @@ private fun GlassBackdrop() {
             Brush.verticalGradient(*stops.toTypedArray())
         }
     }
-    Box(modifier = Modifier.fillMaxSize().onSizeChanged { size = it }.background(brush))
+    Box(modifier = Modifier.fillMaxSize().onSizeChanged { size = it }.background(brush)) {
+        // Soft static radial glows (no blur, drawn once): royal blue top,
+        // emerald lower-right, purple mid-left, as in the approved preview.
+        if (size.width > 0) {
+            val w = size.width.toFloat()
+            val h = size.height.toFloat()
+            Box(
+                Modifier.size(300.dp).offset(x = (-90).dp, y = (-110).dp)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(Color(0xFF4078FF).copy(alpha = 0.32f), Color.Transparent),
+                        ),
+                        CircleShape,
+                    ),
+            )
+            Box(
+                Modifier.size(280.dp).align(Alignment.BottomEnd).offset(x = 110.dp, y = (-40).dp)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(Color(0xFF1EC896).copy(alpha = 0.26f), Color.Transparent),
+                        ),
+                        CircleShape,
+                    ),
+            )
+            Box(
+                Modifier.size(240.dp).offset(x = (-120).dp, y = (h / 2.6f).dp)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(Color(0xFF8C5AFF).copy(alpha = 0.28f), Color.Transparent),
+                        ),
+                        CircleShape,
+                    ),
+            )
+            // keep w referenced for future tuning without warnings-as-errors
+            if (w < 0f) Box(Modifier.size(0.dp))
+        }
+    }
 }
 
 /** Progress track (glass-soft, 10dp) with the teal→blue gradient fill. */
@@ -262,7 +299,7 @@ private fun GlassBackdrop() {
 private fun GradientProgressBar(progress: Float, modifier: Modifier = Modifier) {
     val animated by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = tween(1100),
+        animationSpec = tween(Tokens.MotionMs),
         label = "bar",
     )
     Box(
@@ -273,7 +310,7 @@ private fun GradientProgressBar(progress: Float, modifier: Modifier = Modifier) 
         Box(
             Modifier.fillMaxWidth(animated).height(10.dp)
                 .background(
-                    Brush.horizontalGradient(listOf(Color(0xFF2F7D6B), Color(0xFF5B8FA8))),
+                    Brush.horizontalGradient(listOf(Color(0xFF5EEAD4), Color(0xFF34D399))),
                     RoundedCornerShape(999.dp),
                 ),
         )
@@ -660,7 +697,7 @@ private fun DuoStatsBar(level: String, streak: Int, xp: Int, due: Int) {
             Text("🇩🇪 $level", fontSize = 16.sp, fontWeight = FontWeight.Black)
         }
         Text("🔥 ${faDigits(streak)}", fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color(0xFFFF9600))
-        Text("⭐ ${faDigits(xp)}", fontSize = 16.sp, fontWeight = FontWeight.Black, color = DuoYellow)
+        Text("⭐ ${faDigits(xp)}", fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color(0xFFE2B478))
         Text("❤️ ${faDigits(due)}", fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color(0xFFFF6B6B))
     }
 }
@@ -689,7 +726,7 @@ private fun TopBar(title: String, subtitle: String, due: Int, showBack: Boolean,
             Box(
                 modifier = Modifier.size(48.dp)
                     .background(
-                        Brush.linearGradient(listOf(Color(0xFF2F7D6B), Color(0xFF2E5F7A))),
+                        Brush.linearGradient(listOf(Color(0xFF2E6EFF), Tokens.EmeraldDeep)),
                         RoundedCornerShape(16.dp),
                     ),
                 contentAlignment = Alignment.Center,
@@ -740,7 +777,7 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
     val density = LocalDensity.current
     val animatedIndex by animateFloatAsState(
         targetValue = index.toFloat(),
-        animationSpec = tween(550, easing = CubicBezierEasing(0.34f, 1.45f, 0.5f, 1f)),
+        animationSpec = tween(250, easing = CubicBezierEasing(0.34f, 1.45f, 0.5f, 1f)),
         label = "navPill",
     )
     BoxWithConstraints(
@@ -761,8 +798,8 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = 0.20f),
-                            Color.White.copy(alpha = 0.07f),
+                            Color.White.copy(alpha = 0.09f),
+                            Color.White.copy(alpha = 0.06f),
                             Color.White.copy(alpha = 0.03f),
                         ),
                     ),
@@ -773,9 +810,9 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
                         1.dp,
                         Brush.verticalGradient(
                             listOf(
-                                Color.White.copy(alpha = 0.55f),
+                                Color.White.copy(alpha = 0.22f),
                                 Color.White.copy(alpha = 0.18f),
-                                Color.White.copy(alpha = 0.30f),
+                                Color.White.copy(alpha = 0.16f),
                             ),
                         ),
                     ),
@@ -791,7 +828,7 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
                         .offset { IntOffset(pillOffsetPx.roundToInt(), 0) }
                         .background(
                             Brush.verticalGradient(
-                                listOf(DuoGreen, DuoGreenDark),
+                                listOf(Tokens.Emerald, Tokens.EmeraldDeep),
                             ),
                             RoundedCornerShape(999.dp),
                         )
@@ -978,7 +1015,7 @@ private fun Modifier.pressScale(enabled: Boolean = true, onClick: () -> Unit): M
 }
 
 /**
- * Duolingo-style chunky button: solid face over a darker bottom edge;
+ * Premium chunky button: gradient face over a darker bottom edge;
  * pressing translates the face down onto the edge. Fixed height, safe
  * inside LazyColumn items.
  */
@@ -989,12 +1026,25 @@ private fun ChunkyButton(text: String, onClick: () -> Unit, modifier: Modifier =
     Box(modifier = modifier.fillMaxWidth().height(62.dp)) {
         Box(
             modifier = Modifier.fillMaxWidth().height(56.dp).offset(y = 6.dp)
-                .background(if (secondary) Color(0xFF24343D) else DuoGreenDark, RoundedCornerShape(16.dp)),
+                .background(if (secondary) Color(0xFF101A2E) else Tokens.EmeraldEdge, RoundedCornerShape(Tokens.RadiusButton)),
         )
         Box(
             modifier = Modifier.fillMaxWidth().height(56.dp)
                 .offset(y = if (pressed) 5.dp else 0.dp)
-                .background(if (secondary) Color(0xFF37464F) else DuoGreen, RoundedCornerShape(16.dp))
+                .background(
+                    if (secondary) {
+                        Brush.linearGradient(
+                            listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.05f)),
+                        )
+                    } else {
+                        PrimaryGradient
+                    },
+                    RoundedCornerShape(Tokens.RadiusButton),
+                )
+                .border(
+                    BorderStroke(1.dp, Color.White.copy(alpha = if (secondary) 0.18f else 0.35f)),
+                    RoundedCornerShape(Tokens.RadiusButton),
+                )
                 .clickable(interactionSource = interaction, indication = null) { onClick() },
             contentAlignment = Alignment.Center,
         ) {
@@ -1009,14 +1059,20 @@ private fun UnitBanner(section: SectionInfo, group: GroupInfo?, repo: String, on
     Box(modifier = Modifier.fillMaxWidth().height(92.dp)) {
         Box(
             modifier = Modifier.fillMaxWidth().height(86.dp).offset(y = 6.dp)
-                .background(DuoGreenDark, RoundedCornerShape(18.dp)),
+                .background(Color(0xFF0A2E4A), RoundedCornerShape(Tokens.RadiusCard)),
         )
         Row(
             modifier = Modifier.fillMaxWidth().height(86.dp)
                 .background(
-                    Brush.verticalGradient(listOf(Color(0xFF35B45E), DuoGreen)),
-                    RoundedCornerShape(18.dp),
+                    Brush.linearGradient(
+                        listOf(
+                            Color(0xFF2E6EFF).copy(alpha = 0.38f),
+                            Color(0xFF14AA82).copy(alpha = 0.38f),
+                        ),
+                    ),
+                    RoundedCornerShape(Tokens.RadiusCard),
                 )
+                .border(glassBorder(), RoundedCornerShape(Tokens.RadiusCard))
                 .pressScale { onClick() }
                 .padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1049,8 +1105,8 @@ private fun UnitBanner(section: SectionInfo, group: GroupInfo?, repo: String, on
 
 /**
  * One zigzag path node: chunky circle with bottom edge. Completed =
- * green check, current = yellow star with gentle bobbing, upcoming =
- * grey lock (still tappable to browse).
+ * emerald check, current = larger royal-purple star, upcoming =
+ * glass lock (still tappable to browse).
  * Explicit heights only — nothing here may fill the list item.
  */
 @Composable
@@ -1061,30 +1117,17 @@ private fun PathNode(
     offsetDp: Int,
     onClick: () -> Unit,
 ) {
-    val bob = if (state == 1) {
-        val transition = rememberInfiniteTransition(label = "nodeBob")
-        val value by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = -6f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(800, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "nodeBobY",
+    val faceBrush = when (state) {
+        0 -> Brush.linearGradient(listOf(Color(0xFF34D399), Tokens.EmeraldDeep))
+        1 -> Brush.linearGradient(listOf(Tokens.Purple, Tokens.PurpleDeep))
+        else -> Brush.linearGradient(
+            listOf(Color.White.copy(alpha = 0.09f), Color.White.copy(alpha = 0.05f)),
         )
-        value
-    } else {
-        0f
-    }
-    val face = when (state) {
-        0 -> DuoGreen
-        1 -> DuoYellow
-        else -> DuoLocked
     }
     val edge = when (state) {
-        0 -> DuoGreenDark
-        1 -> DuoYellowDark
-        else -> DuoLockedDark
+        0 -> Tokens.EmeraldEdge
+        1 -> Tokens.PurpleEdge
+        else -> Color(0xFF0A0F22)
     }
     Column(
         modifier = Modifier.fillMaxWidth().height(128.dp),
@@ -1096,7 +1139,7 @@ private fun PathNode(
         ) {
             if (state == 1) {
                 Box(
-                    modifier = Modifier.offset(y = bob.dp)
+                    modifier = Modifier.offset(y = 0.dp)
                         .background(
                             Color.White,
                             RoundedCornerShape(10.dp),
@@ -1105,19 +1148,27 @@ private fun PathNode(
                 ) {
                     Text(
                         "شروع کن",
-                        color = DuoGreenDark,
+                        color = Color(0xFF0B3D2E),
                         fontSize = 12.sp, fontWeight = FontWeight.Black,
                     )
                 }
             }
-            Box(modifier = Modifier.offset(y = 26.dp).size(74.dp)) {
+            val nodeSize = if (state == 1) 82.dp else 74.dp
+            Box(
+                modifier = Modifier.offset(y = if (state == 1) 22.dp else 26.dp).size(nodeSize),
+                contentAlignment = Alignment.TopCenter,
+            ) {
                 Box(
-                    modifier = Modifier.size(74.dp).offset(y = 7.dp)
+                    modifier = Modifier.size(nodeSize).offset(y = 7.dp)
                         .background(edge, CircleShape),
                 )
                 Box(
-                    modifier = Modifier.size(74.dp).offset(y = bob.dp)
-                        .background(face, CircleShape)
+                    modifier = Modifier.size(nodeSize)
+                        .background(faceBrush, CircleShape)
+                        .border(
+                            BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
+                            CircleShape,
+                        )
                         .pressScale { onClick() },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1131,13 +1182,13 @@ private fun PathNode(
                         1 -> Icon(
                             Icons.Filled.Star,
                             contentDescription = null,
-                            tint = Color(0xFF7A5200),
+                            tint = Color.White,
                             modifier = Modifier.size(34.dp),
                         )
                         else -> Icon(
                             Icons.Filled.Lock,
                             contentDescription = null,
-                            tint = Color(0xFF8FA6B3),
+                            tint = Tokens.Muted,
                             modifier = Modifier.size(30.dp),
                         )
                     }
@@ -1601,6 +1652,7 @@ private fun WordsScreen(
     }
     selected?.let { w ->
         AlertDialog(
+            containerColor = Color(0xFF14213A),
             onDismissRequest = { selected = null },
             title = {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -1647,7 +1699,7 @@ private fun WordsScreen(
 private fun Flashcard(w: WordInfo, level: String, flipped: Boolean, speak: (String) -> Unit, onFlip: () -> Unit) {
     val rotation by animateFloatAsState(
         targetValue = if (flipped) 180f else 0f,
-        animationSpec = tween(800, easing = CubicBezierEasing(0.3f, 1.25f, 0.4f, 1f)),
+        animationSpec = tween(250, easing = CubicBezierEasing(0.3f, 1.25f, 0.4f, 1f)),
         label = "flip",
     )
     GlassCard(
@@ -1945,8 +1997,8 @@ private fun QuizScreen(
             val isCorrect = i == q.correctIndex.toInt()
             val container = when {
                 picked == null -> glassSurface()
-                isCorrect -> Color(0xFF2F7D6B)
-                isPicked -> Color(0xFFA55448)
+                isCorrect -> Color(0xFF0E7A55)
+                isPicked -> Color(0xFF8C2E2E)
                 else -> glassSurface()
             }
             GlassCard(
