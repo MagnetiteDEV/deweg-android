@@ -11,8 +11,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -26,13 +24,11 @@ jobs:
         working-directory: compose
         run: gradle assembleRelease --stacktrace
       - name: Rename APK
-        run: cp compose/app/build/outputs/apk/release/app-release.apk deweg-compose-v3.3.0.apk
+        run: |
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' compose/app/build.gradle.kts)
+          cp compose/app/build/outputs/apk/release/app-release.apk "deweg-compose-v${VERSION}.apk"
+          echo "APK_NAME=deweg-compose-v${VERSION}.apk" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:
           name: deweg-compose-apk
-          path: deweg-compose-v3.3.0.apk
-      - name: Publish APK to release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create compose-v3.3.0 deweg-compose-v3.3.0.apk --title "DEweg Compose v3.3.0" --notes "Starten wir! repository (A1-B1 by Lektion, 3,627 words) + repository switcher + dark PWA look (floating nav, 3D flashcards). Release build, debug signing." || gh release upload compose-v3.3.0 deweg-compose-v3.3.0.apk --clobber
+          path: ${{ env.APK_NAME }}
