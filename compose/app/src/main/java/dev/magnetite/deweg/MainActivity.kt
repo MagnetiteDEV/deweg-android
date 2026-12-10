@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Refresh
@@ -1049,7 +1050,7 @@ private fun UnitBanner(section: SectionInfo, group: GroupInfo?, repo: String, on
 /**
  * One zigzag path node: chunky circle with bottom edge. Completed =
  * green check, current = yellow star with gentle bobbing, upcoming =
- * grey preview (tappable, labelled «پیش‌نمایش», no fake lock).
+ * grey lock (still tappable to browse).
  * Explicit heights only — nothing here may fill the list item.
  */
 @Composable
@@ -1093,18 +1094,18 @@ private fun PathNode(
             modifier = Modifier.offset(x = offsetDp.dp).width(96.dp).height(92.dp),
             contentAlignment = Alignment.TopCenter,
         ) {
-            if (state == 1 || state == 2) {
+            if (state == 1) {
                 Box(
                     modifier = Modifier.offset(y = bob.dp)
                         .background(
-                            if (state == 1) Color.White else DuoLocked,
+                            Color.White,
                             RoundedCornerShape(10.dp),
                         )
                         .padding(horizontal = 10.dp, vertical = 3.dp),
                 ) {
                     Text(
-                        if (state == 1) "شروع کن" else "پیش‌نمایش",
-                        color = if (state == 1) DuoGreenDark else Color(0xFFB9CBD4),
+                        "شروع کن",
+                        color = DuoGreenDark,
                         fontSize = 12.sp, fontWeight = FontWeight.Black,
                     )
                 }
@@ -1133,9 +1134,11 @@ private fun PathNode(
                             tint = Color(0xFF7A5200),
                             modifier = Modifier.size(34.dp),
                         )
-                        else -> Text(
-                            "👀",
-                            fontSize = 26.sp,
+                        else -> Icon(
+                            Icons.Filled.Lock,
+                            contentDescription = null,
+                            tint = Color(0xFF8FA6B3),
+                            modifier = Modifier.size(30.dp),
                         )
                     }
                 }
