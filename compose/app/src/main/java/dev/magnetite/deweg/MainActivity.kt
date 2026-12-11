@@ -108,6 +108,7 @@ import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.ExpandedFullScreenSearchBar
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -212,17 +213,35 @@ private object Tokens {
     val MotionMs = 200
 }
 
-/** GlassIcons palette (Espresso static copy): 7 plate colours. */
-private data class PlateColor(val id: String, val fa: String, val solid: Color, val grad: Brush)
+/** GlassIcons palette — EXACT PWA values (espresso-static PALETTE, HSL→hex).
+ * grad = 135deg light→dark; solid = --accent-solid. */
+private data class PlateColor(val id: String, val fa: String, val solid: Color, val light: Color, val dark: Color) {
+    val grad: Brush = Brush.linearGradient(listOf(light, dark))
+    /** Locked plate (PWA .node-locked: saturate(.88) + opacity .82):
+     * each stop blended 50% toward its grey so the plate reads muted. */
+    val mutedGrad: Brush by lazy {
+        Brush.linearGradient(listOf(muteTowardGrey(light), muteTowardGrey(dark)))
+    }
+}
+
+private fun muteTowardGrey(c: Color): Color {
+    val g = (c.red + c.green + c.blue) / 3f
+    return Color(
+        red = c.red + (g - c.red) * 0.5f,
+        green = c.green + (g - c.green) * 0.5f,
+        blue = c.blue + (g - c.blue) * 0.5f,
+        alpha = c.alpha,
+    )
+}
 
 private val PlatePalette = listOf(
-    PlateColor("blue", "آبی", Color(0xFF317AF6), Brush.linearGradient(listOf(Color(0xFF5EA2F5), Color(0xFF1A56E0)))),
-    PlateColor("indigo", "نیلی", Color(0xFF6366F1), Brush.linearGradient(listOf(Color(0xFF8F9BF7), Color(0xFF4338CA)))),
-    PlateColor("purple", "بنفش", Color(0xFF9B4DDB), Brush.linearGradient(listOf(Color(0xFFC77EF7), Color(0xFF7B2FD8)))),
-    PlateColor("red", "قرمز", Color(0xFFFB3B57), Brush.linearGradient(listOf(Color(0xFFFB6B7E), Color(0xFFE81F4D)))),
-    PlateColor("orange", "نارنجی", Color(0xFFFF8A1E), Brush.linearGradient(listOf(Color(0xFFFFB13D), Color(0xFFF25C19)))),
-    PlateColor("teal", "سبزآبی", Color(0xFF14B8D4), Brush.linearGradient(listOf(Color(0xFF33C9E8), Color(0xFF0E94BC)))),
-    PlateColor("pink", "صورتی", Color(0xFFF056C0), Brush.linearGradient(listOf(Color(0xFFFB83CE), Color(0xFFDB3FB4)))),
+    PlateColor("blue", "آبی", Color(0xFF317AF6), Color(0xFF569DFB), Color(0xFF1949E6)),
+    PlateColor("indigo", "نیلی", Color(0xFF5E5CEB), Color(0xFF7780F8), Color(0xFF4E3FD5)),
+    PlateColor("purple", "بنفش", Color(0xFF9C54E8), Color(0xFFBF72F3), Color(0xFF6F34D5)),
+    PlateColor("red", "قرمز", Color(0xFFF33F63), Color(0xFFFB606F), Color(0xFFE7235D)),
+    PlateColor("orange", "نارنجی", Color(0xFFFB8B23), Color(0xFFFFB83D), Color(0xFFF8651B)),
+    PlateColor("teal", "سبزآبی", Color(0xFF16B9DA), Color(0xFF35DDE9), Color(0xFF108EBC)),
+    PlateColor("pink", "صورتی", Color(0xFFEE58BC), Color(0xFFFA80C5), Color(0xFFDC38B5)),
 )
 
 /** Current theme plate, set by App() from SharedPreferences. */
@@ -237,13 +256,70 @@ private fun accentSolid(): Color = currentAccent.solid
 /** Charcoal glass (Espresso .stats / .nav-bar): rgba(22,22,28,.65). */
 private fun charcoalGlass(alpha: Float = 0.65f): Color = Color(0xFF16161C).copy(alpha = alpha)
 
-/** Dark glass face over a coloured plate (Espresso .node-glass). */
-private val NodeFaceBrush = Brush.linearGradient(
+/** Dark glass face over a coloured plate (Espresso .node-glass): the
+ * 102deg gradient is layered OVER the plate colour, so the plate shows
+ * through the fading dark overlay — the face is NOT a solid dark tile.
+ * Stops are exact per state (normal / done / locked). The Compose
+ * default diagonal is used for the 102deg direction. */
+private fun nodeFaceBrush(state: Int): Brush {
+    val stops = when (state) {
+        // .node-done
+        0 -> listOf(
+            0.00f to Color(0xFF070709).copy(alpha = 0.97f),
+            0.34f to Color(0xFF0A0A0D).copy(alpha = 0.90f),
+            0.57f to Color(0xFF0C0C0F).copy(alpha = 0.38f),
+            0.84f to Color.White.copy(alpha = 0.14f),
+        )
+        // .node-locked (darker overlay)
+        2 -> listOf(
+            0.00f to Color(0xFF070709).copy(alpha = 0.97f),
+            0.34f to Color(0xFF0A0A0D).copy(alpha = 0.95f),
+            0.57f to Color(0xFF0C0C0F).copy(alpha = 0.64f),
+            0.84f to Color.White.copy(alpha = 0.05f),
+        )
+        // .node-glass (current / normal)
+        else -> listOf(
+            0.00f to Color(0xFF070709).copy(alpha = 0.97f),
+            0.34f to Color(0xFF0A0A0D).copy(alpha = 0.93f),
+            0.57f to Color(0xFF0C0C0F).copy(alpha = 0.48f),
+            0.84f to Color.White.copy(alpha = 0.07f),
+        )
+    }
+    return Brush.linearGradient(*stops.toTypedArray())
+}
+
+/** PWA `tinted()`: 120deg dark overlay over a plate (lesson buttons,
+ * start pill, big buttons): rgba(14,14,17,.74) → rgba(14,14,17,.52). */
+private val TintOverlayBrush = Brush.linearGradient(
     listOf(
-        Color(0xFF070709).copy(alpha = 0.97f),
-        Color(0xFF0A0A0D).copy(alpha = 0.93f),
-        Color(0xFF0C0C0F).copy(alpha = 0.48f),
-        Color.White.copy(alpha = 0.07f),
+        Color(0xFF0E0E11).copy(alpha = 0.74f),
+        Color(0xFF0E0E11).copy(alpha = 0.52f),
+    ),
+)
+
+/** PWA `.nav-btn.sel` dark overlay over the accent: 135deg
+ * rgba(10,10,13,.52) → rgba(10,10,13,.30). */
+private val NavSelOverlayBrush = Brush.linearGradient(
+    listOf(
+        Color(0xFF0A0A0D).copy(alpha = 0.52f),
+        Color(0xFF0A0A0D).copy(alpha = 0.30f),
+    ),
+)
+
+/** PWA `.glass` fill: 135deg rgba(36,36,42,.94) → rgba(21,21,25,.95) 45%
+ * → rgba(30,30,36,.94) 78% → rgba(17,17,21,.95). */
+private val GlassFillBrush = Brush.linearGradient(
+    0.00f to Color(0xFF24242A).copy(alpha = 0.94f),
+    0.45f to Color(0xFF151519).copy(alpha = 0.95f),
+    0.78f to Color(0xFF1E1E24).copy(alpha = 0.94f),
+    1.00f to Color(0xFF111115).copy(alpha = 0.95f),
+)
+
+/** PWA `.glass-soft` fill: 135deg rgba(34,34,40,.92) → rgba(20,20,24,.93). */
+private val GlassSoftBrush = Brush.linearGradient(
+    listOf(
+        Color(0xFF222228).copy(alpha = 0.92f),
+        Color(0xFF141418).copy(alpha = 0.93f),
     ),
 )
 
@@ -335,17 +411,10 @@ private const val PASS_RATIO = 0.8f
 // animations stay cheap.
 private fun glassSurface(alpha: Float = 0.08f): Color = Color.White.copy(alpha = alpha)
 
+/** PWA `.glass` border: 1px solid rgba(255,255,255,.15) — flat, not a
+ * gradient. */
 private fun glassBorder(): BorderStroke {
-    return BorderStroke(
-        1.dp,
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.16f),
-                Color.White.copy(alpha = 0.16f),
-                Color.White.copy(alpha = 0.18f),
-            ),
-        ),
-    )
+    return BorderStroke(1.dp, Color.White.copy(alpha = 0.15f))
 }
 
 /**
@@ -353,20 +422,25 @@ private fun glassBorder(): BorderStroke {
  * (surfaceTint = light primary) renders as a glaring light rectangle
  * inside translucent containers on the dark theme (v3.5.0 screenshot).
  * A plain Box with the same glass fill + border has no overlay, so text
- * sits directly on the dark glass.
+ * sits directly on the dark glass. Fill is the exact PWA `.glass`
+ * 4-stop gradient (or `.glass-soft` for the flashcard).
  */
 @Composable
 private fun GlassCard(
     modifier: Modifier = Modifier,
     shape: RoundedCornerShape = RoundedCornerShape(Tokens.RadiusCard),
-    containerColor: Color = glassSurface(),
+    containerBrush: Brush = GlassFillBrush,
+    containerColor: Color? = null,
     border: BorderStroke = glassBorder(),
     content: @Composable () -> Unit,
 ) {
     Box(
         modifier = modifier
             .shadow(16.dp, shape, spotColor = Color.Black.copy(alpha = 0.55f))
-            .background(containerColor, shape)
+            .then(
+                if (containerColor != null) Modifier.background(containerColor, shape)
+                else Modifier.background(containerBrush, shape),
+            )
             .border(border, shape)
             .clip(shape),
     ) { content() }
@@ -857,7 +931,8 @@ private fun App() {
         },
         bottomBar = {
             Box(
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 14.dp),
+                // PWA nav.bottom: 12dp bottom margin + safe-area.
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 FloatingNav(tab = tabOf(screen), totalDue = totalDue) { tab ->
@@ -959,17 +1034,19 @@ private fun App() {
     }
 }
 
-/** Stats pill (Espresso .stats): 28dp charcoal-glass pill, four white
- * line icons — trophy = overall %, target = due today / daily goal,
- * gem = XP, flame = streak. Latin digits in Inter, 18sp. */
+/** Stats pill (Espresso .stats): 28dp charcoal-glass pill, padding
+ * 13dp vertical / 20dp horizontal (no fixed height — PWA lets the
+ * content define it), four white line icons — trophy = overall %,
+ * target = due today / daily goal, gem = XP, flame = streak. Latin
+ * digits in Inter, 18sp. */
 @Composable
 private fun DuoStatsBar(overallPct: Int, todayDue: Int, dailyGoal: Int, xp: Int, streak: Int) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(56.dp)
+        modifier = Modifier.fillMaxWidth()
             .shadow(18.dp, RoundedCornerShape(Tokens.RadiusNav), spotColor = Color.Black.copy(alpha = 0.55f))
             .background(charcoalGlass(), RoundedCornerShape(Tokens.RadiusNav))
             .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), RoundedCornerShape(Tokens.RadiusNav))
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 20.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -1068,7 +1145,7 @@ private fun SettingsSheet(
                 fontWeight = FontWeight.SemiBold,
             )
         }
-        Slider(
+        GlassRangeSlider(
             state = sliderState,
             onValueChange = { sliderState.value = it; onGoalChange(it.roundToInt()) },
             modifier = Modifier.fillMaxWidth(),
@@ -1137,7 +1214,8 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
         else -> 4
     }
     Box(
-        modifier = Modifier.widthIn(max = 608.dp).fillMaxWidth().padding(horizontal = 12.dp),
+        // PWA nav.bottom: 16dp side margins, 12dp bottom margin.
+        modifier = Modifier.widthIn(max = 576.dp).fillMaxWidth().padding(horizontal = 16.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(72.dp)
@@ -1147,7 +1225,8 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
                     BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
                     RoundedCornerShape(Tokens.RadiusNav),
                 )
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                // PWA .nav-bar: padding 8dp, gap 4dp, space-evenly.
+                .padding(8.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1162,11 +1241,17 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
                         .then(
                             if (selected) Modifier
                                 .shadow(8.dp, RoundedCornerShape(Tokens.RadiusTile), spotColor = Color.Black.copy(alpha = 0.5f))
+                                // PWA .nav-btn.sel: accent UNDER the dark overlay
+                                // gradient — NOT a bright solid blue.
                                 .background(accentBrush(), RoundedCornerShape(Tokens.RadiusTile))
+                                .background(NavSelOverlayBrush, RoundedCornerShape(Tokens.RadiusTile))
                             else Modifier.background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(Tokens.RadiusTile)),
                         )
                         .border(
-                            BorderStroke(1.dp, Color.White.copy(alpha = if (selected) 0.35f else 0.18f)),
+                            // PWA .nav-btn.sel has no border (only an inset
+                            // top highlight); unselected tiles keep the
+                            // subtle .18 border.
+                            BorderStroke(1.dp, Color.White.copy(alpha = if (selected) 0f else 0.18f)),
                             RoundedCornerShape(Tokens.RadiusTile),
                         ),
                     contentAlignment = Alignment.Center,
@@ -1188,7 +1273,11 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
  * thin border when keyboard/TalkBack focused (indication=null removes the
  * default focus highlight, so focus must stay visible some other way).
  */
-private fun Modifier.pressScale(enabled: Boolean = true, onClick: () -> Unit): Modifier = composed {
+private fun Modifier.pressScale(
+    enabled: Boolean = true,
+    pressedScale: Float = 0.96f,
+    onClick: () -> Unit,
+): Modifier = composed {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
@@ -1197,7 +1286,7 @@ private fun Modifier.pressScale(enabled: Boolean = true, onClick: () -> Unit): M
         if (pressed) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
     val scale by animateFloatAsState(
-        if (pressed) 0.96f else 1f,
+        if (pressed) pressedScale else 1f,
         animationSpec = spring(dampingRatio = 0.55f, stiffness = 700f),
         label = "press",
     )
@@ -1226,15 +1315,18 @@ private fun Modifier.pressScale(enabled: Boolean = true, onClick: () -> Unit): M
 private fun ChunkyButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, secondary: Boolean = false) {
     Box(
         modifier = modifier.fillMaxWidth().height(56.dp)
+            .shadow(16.dp, RoundedCornerShape(Tokens.RadiusButton), spotColor = Color.Black.copy(alpha = 0.55f))
             .then(
                 if (secondary) Modifier.background(glassSurface(0.10f), RoundedCornerShape(Tokens.RadiusButton))
-                else Modifier.background(accentBrush(), RoundedCornerShape(Tokens.RadiusButton)),
+                // PWA big-btn: accent UNDER the 120deg dark tint overlay.
+                else Modifier.background(accentBrush(), RoundedCornerShape(Tokens.RadiusButton))
+                    .background(TintOverlayBrush, RoundedCornerShape(Tokens.RadiusButton)),
             )
             .border(
-                BorderStroke(1.dp, Color.White.copy(alpha = if (secondary) 0.18f else 0.35f)),
+                BorderStroke(1.dp, Color.White.copy(alpha = if (secondary) 0.18f else 0.15f)),
                 RoundedCornerShape(Tokens.RadiusButton),
             )
-            .pressScale { onClick() },
+            .pressScale(pressedScale = 0.94f) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Text(text, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black)
@@ -1261,15 +1353,66 @@ private fun ThinProgressBar(progress: Float, modifier: Modifier = Modifier) {
     }
 }
 
-/** Glass pill button (Espresso .lesson-actions): 48dp, 16dp radius,
- * coloured glass of the lesson. */
+/**
+ * Daily-goal slider, exact PWA `.glass-range` (material3 1.5.0 custom
+ * thumb/track slots — verified against the AndroidX Slider source:
+ * `Slider(state, onValueChange, thumb, track)` exists and
+ * `SliderState.coercedValueAsFraction` is public). Track: 18dp,
+ * radius 999dp, white 20% fill, white 22% border; filled part =
+ * accent; thumb: 34dp circle, accent fill, 2dp white 90% border,
+ * 0 6px 16px black 55% shadow. The fill starts from the layout
+ * start (right in RTL, like the PWA's RTL range input) because the
+ * track Box aligns it to CenterStart and the thumb placement mirrors
+ * the same way.
+ */
+@Composable
+private fun GlassRangeSlider(
+    state: SliderState,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Slider(
+        state = state,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        thumb = {
+            Box(
+                modifier = Modifier.size(34.dp)
+                    .shadow(6.dp, CircleShape, spotColor = Color.Black.copy(alpha = 0.55f))
+                    .background(accentBrush(), CircleShape)
+                    .border(BorderStroke(2.dp, Color.White.copy(alpha = 0.9f)), CircleShape),
+            )
+        },
+        track = { sliderState ->
+            val fraction = sliderState.coercedValueAsFraction
+            Box(
+                modifier = Modifier.fillMaxWidth().height(18.dp)
+                    .background(Color.White.copy(alpha = 0.20f), RoundedCornerShape(999.dp))
+                    .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)), RoundedCornerShape(999.dp)),
+            ) {
+                Box(
+                    modifier = Modifier.align(Alignment.CenterStart)
+                        .fillMaxWidth(fraction)
+                        .fillMaxHeight()
+                        .background(accentBrush(), RoundedCornerShape(999.dp)),
+                )
+            }
+        },
+    )
+}
+
+/** Glass pill button (Espresso .lesson-actions): 48dp, 16dp radius.
+ * PWA buttons are `glass` + `tinted(plate)`: the plate colour UNDER
+ * the 120deg dark overlay — never the raw saturated gradient. */
 @Composable
 private fun GlassPillButton(text: String, icon: ImageVector, brush: Brush, modifier: Modifier, onClick: () -> Unit) {
     Box(
         modifier = modifier.height(48.dp)
+            .shadow(16.dp, RoundedCornerShape(16.dp), spotColor = Color.Black.copy(alpha = 0.55f))
             .background(brush, RoundedCornerShape(16.dp))
-            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)), RoundedCornerShape(16.dp))
-            .pressScale { onClick() },
+            .background(TintOverlayBrush, RoundedCornerShape(16.dp))
+            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), RoundedCornerShape(16.dp))
+            .pressScale(pressedScale = 0.94f) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1303,7 +1446,6 @@ private fun LessonCard(
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(Tokens.RadiusCard),
-        containerColor = charcoalGlass(),
         border = glassBorder(),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -1334,16 +1476,21 @@ private fun LessonCard(
                 Spacer(Modifier.width(12.dp))
                 Box(modifier = Modifier.size(82.dp), contentAlignment = Alignment.Center) {
                     // PWA .node-plate: inset 2px -> 78dp plate, rotate 24 deg,
-                    // translate (+9,-9)dp, peeking out top-right.
+                    // translate (+9,-9)dp, peeking out top-right; shadow
+                    // 0 18px 34px black 60%.
                     Box(
                         modifier = Modifier.size(78.dp).offset(x = 9.dp, y = (-9).dp)
                             .rotate(24f)
+                            .shadow(18.dp, RoundedCornerShape(Tokens.RadiusNode), spotColor = Color.Black.copy(alpha = 0.6f))
                             .background(plateBrush, RoundedCornerShape(Tokens.RadiusNode)),
                     )
+                    // PWA .node-glass: the dark gradient is layered OVER
+                    // the plate colour, so the plate tints the face.
                     Box(
                         modifier = Modifier.size(82.dp)
                             .shadow(16.dp, RoundedCornerShape(Tokens.RadiusNode), spotColor = Color.Black.copy(alpha = 0.55f))
-                            .background(NodeFaceBrush, RoundedCornerShape(Tokens.RadiusNode))
+                            .background(plateBrush, RoundedCornerShape(Tokens.RadiusNode))
+                            .background(nodeFaceBrush(1), RoundedCornerShape(Tokens.RadiusNode))
                             .border(
                                 BorderStroke(1.dp, Color.White.copy(alpha = 0.38f)),
                                 RoundedCornerShape(Tokens.RadiusNode),
@@ -1354,7 +1501,7 @@ private fun LessonCard(
                             Icons.Filled.ChatBubble,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(34.dp),
+                            modifier = Modifier.size(36.dp),
                         )
                     }
                 }
@@ -1398,10 +1545,12 @@ private fun PathNode(
     group: GroupInfo,
     state: Int, // 0 done, 1 current, 2 upcoming
     offsetDp: Int,
-    plateBrush: Brush,
+    plate: PlateColor,
     onClick: () -> Unit,
 ) {
     val nodeShape = RoundedCornerShape(Tokens.RadiusNode)
+    // Locked plate (PWA .node-locked): muted grey-purple + opacity .82.
+    val plateBrush = if (state == 2) plate.mutedGrad else plate.grad
     // Layout (no overlap by construction): pill row (current only) with a
     // 8dp gap (PWA .start-pill margin-bottom 8px), then the 82dp node,
     // then an 8dp gap (PWA .node-label margin-top 8px), then the label
@@ -1415,7 +1564,11 @@ private fun PathNode(
         if (state == 1) {
             Box(
                 modifier = Modifier.offset(x = offsetDp.dp).zIndex(2f)
-                    .background(charcoalGlass(0.92f), RoundedCornerShape(999.dp))
+                    // PWA start-pill: `glass` + `tinted(accent)` — the
+                    // accent plate UNDER the 120deg dark overlay.
+                    .shadow(8.dp, RoundedCornerShape(999.dp), spotColor = Color.Black.copy(alpha = 0.5f))
+                    .background(accentBrush(), RoundedCornerShape(999.dp))
+                    .background(TintOverlayBrush, RoundedCornerShape(999.dp))
                     .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), RoundedCornerShape(999.dp))
                     .padding(horizontal = 12.dp, vertical = 4.dp),
             ) {
@@ -1435,22 +1588,28 @@ private fun PathNode(
         ) {
             // Offset rotated plate behind the glass tile.
             // PWA .node-plate: inset 2px -> 78dp plate, rotate 24 deg,
-            // translate (+9,-9)dp, peeking out top-right.
+            // translate (+9,-9)dp, peeking out top-right; shadow
+            // 0 18px 34px black 60%; locked opacity .82.
             Box(
                 modifier = Modifier.size(78.dp).offset(x = 9.dp, y = (-9).dp)
                     .rotate(24f)
+                    .shadow(18.dp, nodeShape, spotColor = Color.Black.copy(alpha = 0.6f))
                     .alpha(if (state == 2) 0.82f else 1f)
                     .background(plateBrush, nodeShape),
             )
+            // PWA .node-glass: the dark gradient is layered OVER the
+            // plate colour, so the plate tints the face.
             Box(
                 modifier = Modifier.size(82.dp)
                     .shadow(16.dp, nodeShape, spotColor = Color.Black.copy(alpha = 0.55f))
-                    .background(NodeFaceBrush, nodeShape)
+                    .background(plateBrush, nodeShape)
+                    .background(nodeFaceBrush(state), nodeShape)
                     .border(
                         BorderStroke(1.dp, Color.White.copy(alpha = 0.38f)),
                         nodeShape,
                     )
-                    .pressScale { onClick() },
+                    // PWA .node-wrap:active scale .92.
+                    .pressScale(pressedScale = 0.92f) { onClick() },
                 contentAlignment = Alignment.Center,
             ) {
                 when (state) {
@@ -1470,7 +1629,7 @@ private fun PathNode(
                         Icons.Filled.Lock,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(30.dp),
+                        modifier = Modifier.size(34.dp),
                     )
                 }
             }
@@ -1508,10 +1667,10 @@ private fun HomeScreen(
     val currentGroup = pathGroups.getOrNull(currentIndex)
     // GlassIcons plate cycle, re-anchored so the current node is the accent.
     val accentIdx = PlatePalette.indexOf(currentAccent)
-    fun plateFor(index: Int): Brush {
+    fun plateFor(index: Int): PlateColor {
         val n = PlatePalette.size
         val idx = ((accentIdx + (index - currentIndex)) % n + n) % n
-        return PlatePalette[idx].grad
+        return PlatePalette[idx]
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -1527,8 +1686,8 @@ private fun HomeScreen(
                     LessonCard(
                         group = currentGroup,
                         lessonNo = currentIndex + 1,
-                        plateBrush = plateFor(currentIndex),
-                        nextBrush = plateFor(currentIndex + 1),
+                        plateBrush = plateFor(currentIndex).grad,
+                        nextBrush = plateFor(currentIndex + 1).grad,
                         onCards = {
                             onCards(
                                 "فلش‌کارت ${groupTitle(currentGroup, repo)}",
@@ -1552,7 +1711,7 @@ private fun HomeScreen(
                     group = group,
                     state = state,
                     offsetDp = offsets[index % offsets.size],
-                    plateBrush = plateFor(index),
+                    plate = plateFor(index),
                 ) { onTopic(heroSec, group) }
             }
         }
@@ -1575,7 +1734,6 @@ private fun HomeScreen(
                                 onTopic(sec, group)
                             },
                             shape = RoundedCornerShape(16.dp),
-                            containerColor = glassSurface(),
                             border = glassBorder(),
                         ) {
                             Column(
@@ -1661,7 +1819,6 @@ private fun SectionCard(sec: SectionInfo, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(Tokens.RadiusCard),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = glassSurface(),
             contentColor = Tokens.Text,
         ),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp),
@@ -1726,9 +1883,13 @@ private fun GradientButton(
 ) {
     Box(
         modifier = modifier
+            .shadow(16.dp, RoundedCornerShape(16.dp), spotColor = Color.Black.copy(alpha = 0.55f))
+            // PWA action buttons are `glass` + `tinted(brush)`: the brush
+            // UNDER the 120deg dark overlay, never raw saturated colour.
             .background(brush, RoundedCornerShape(16.dp))
-            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)), RoundedCornerShape(16.dp))
-            .pressScale { onClick() }
+            .background(TintOverlayBrush, RoundedCornerShape(16.dp))
+            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), RoundedCornerShape(16.dp))
+            .pressScale(pressedScale = 0.94f) { onClick() }
             .padding(horizontal = 24.dp, vertical = 13.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -1820,7 +1981,6 @@ private fun PracticeScreen(
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(28.dp),
-                containerColor = glassSurface(),
                 border = glassBorder(),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -1898,7 +2058,6 @@ private fun ProgressScreen(
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(Tokens.RadiusCard),
-                containerColor = charcoalGlass(),
                 border = glassBorder(),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -1945,7 +2104,6 @@ private fun ProgressScreen(
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(28.dp),
-                containerColor = glassSurface(),
                 border = glassBorder(),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -1961,7 +2119,7 @@ private fun ProgressScreen(
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
-                    Slider(
+                    GlassRangeSlider(
                         state = sliderState,
                         onValueChange = { sliderState.value = it; onGoalChange(it.roundToInt()) },
                         modifier = Modifier.fillMaxWidth(),
@@ -1980,7 +2138,6 @@ private fun ProgressScreen(
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(28.dp),
-                containerColor = glassSurface(),
                 border = glassBorder(),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -2021,7 +2178,6 @@ private fun ProgressScreen(
                     uriHandler.openUri("https://github.com/MagnetiteDEV")
                 },
                 shape = RoundedCornerShape(28.dp),
-                containerColor = glassSurface(),
                 border = glassBorder(),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -2044,7 +2200,6 @@ private fun StatCard(value: String, label: String, modifier: Modifier = Modifier
     GlassCard(
         modifier = modifier,
         shape = RoundedCornerShape(28.dp),
-        containerColor = glassSurface(),
         border = glassBorder(),
     ) {
         Column(
@@ -2068,7 +2223,6 @@ private fun GroupsScreen(section: SectionInfo, storeJson: String, repo: String, 
             GlassCard(
                 modifier = Modifier.fillMaxWidth().pressScale { onGroup(g) },
                 shape = RoundedCornerShape(16.dp),
-                containerColor = glassSurface(),
                 border = glassBorder(),
             ) {
                 // M3 ListItem: leading emoji, headline + supporting text,
@@ -2254,7 +2408,6 @@ private fun WordRow(w: WordInfo, speak: (String) -> Unit, onSelect: () -> Unit) 
     GlassCard(
         modifier = Modifier.fillMaxWidth().pressScale { onSelect() },
         shape = RoundedCornerShape(16.dp),
-        containerColor = glassSurface(),
         border = glassBorder(),
     ) {
         ListItem(
@@ -2300,7 +2453,7 @@ private fun Flashcard(w: WordInfo, level: String, flipped: Boolean, speak: (Stri
             .graphicsLayer { rotationY = rotation; cameraDistance = 1400f / density }
             .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onFlip() },
         shape = RoundedCornerShape(34.dp),
-        containerColor = glassSurface(0.14f),
+        containerBrush = GlassSoftBrush,
         border = glassBorder(),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
