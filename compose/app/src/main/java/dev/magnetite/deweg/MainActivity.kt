@@ -2136,7 +2136,6 @@ private fun PracticeScreen(
  * All numbers Latin, all icons OUTLINE, all surfaces dark PWA glass.
  * Values are real (store-driven); only layout/styling follows the PWA.
  */
-@Composable
 private fun ProgressScreen(
     list: List<SectionInfo>,
     dailyGoal: Int,
@@ -2606,7 +2605,6 @@ private fun GroupsScreen(section: SectionInfo, storeJson: String, repo: String, 
  * OUTLINE, all surfaces dark PWA glass. Search/filter/TTS/mark-learned
  * logic is the existing one — only layout/styling follows the PWA.
  */
-@Composable
 private fun WordsScreen(
     section: SectionInfo,
     group: GroupInfo,
