@@ -105,8 +105,9 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontFeatureSettings
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.LocalTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -170,7 +171,6 @@ private val LatinFont = FontFamily(
     Font(R.font.inter_regular, FontWeight.Normal),
     Font(R.font.inter_bold, FontWeight.Bold),
 )
-private val TabularNumbers = FontFeatureSettings("tnum")
 
 private val DarkColors = darkColorScheme(
     primary = Tokens.Emerald,
@@ -471,10 +471,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             // Always the dark PWA palette (see DarkColors above).
-            MaterialTheme(colorScheme = DarkColors, typography = Typography(defaultFontFamily = PersianFont)) {
+            MaterialTheme(colorScheme = DarkColors) {
                 CompositionLocalProvider(
                     LocalLayoutDirection provides LayoutDirection.Rtl,
                     LocalRippleConfiguration provides null,
+                    LocalTextStyle provides TextStyle(fontFamily = PersianFont),
                 ) {
                     Surface(modifier = Modifier.fillMaxSize()) { App() }
                 }
@@ -725,22 +726,22 @@ private fun DuoStatsBar(level: String, streak: Int, xp: Int, due: Int) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.Language, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(6.dp))
-            Text(level, fontFamily = LatinFont, fontFeatureSettings = TabularNumbers, fontSize = 16.sp, fontWeight = FontWeight.Black)
+            Text(level, fontFamily = LatinFont, fontSize = 16.sp, fontWeight = FontWeight.Black)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.Whatshot, contentDescription = null, tint = Color(0xFFFF9600), modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(6.dp))
-            Text(streak.toString(), fontFamily = LatinFont, fontFeatureSettings = TabularNumbers, fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color(0xFFFF9600))
+            Text(streak.toString(), fontFamily = LatinFont, fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color(0xFFFF9600))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFFE2B478), modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(6.dp))
-            Text(xp.toString(), fontFamily = LatinFont, fontFeatureSettings = TabularNumbers, fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color(0xFFE2B478))
+            Text(xp.toString(), fontFamily = LatinFont, fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color(0xFFE2B478))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.Favorite, contentDescription = null, tint = Color(0xFFFF6B6B), modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(6.dp))
-            Text(due.toString(), fontFamily = LatinFont, fontFeatureSettings = TabularNumbers, fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color(0xFFFF6B6B))
+            Text(due.toString(), fontFamily = LatinFont, fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color(0xFFFF6B6B))
         }
     }
 }
@@ -790,7 +791,7 @@ private fun TopBar(title: String, subtitle: String, due: Int, showBack: Boolean,
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Whatshot, contentDescription = null, tint = Color(0xFFFF9600), modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(due.toString(), fontFamily = LatinFont, fontFeatureSettings = TabularNumbers, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(due.toString(), fontFamily = LatinFont, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }
@@ -805,7 +806,6 @@ private data class NavTab(val screen: Screen, val icon: ImageVector, val label: 
  * teal-blue pill that moves .55s from the PHYSICAL RIGHT in RTL (tab 0
  * خانه at right). No backdrop blur; translucent fills only.
  */
-@Composable
 /**
  * Floating bottom nav: five 56dp squircle glass tiles, spaced evenly with
  * real gaps (Arrangement.SpaceEvenly), labels under the icons. Selected
@@ -871,10 +871,9 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
                 ) {
                     Box(
                         modifier = Modifier.size(56.dp)
-                            .background(
-                                if (selected) PrimaryGradient
-                                else Color.White.copy(alpha = 0.08f),
-                                RoundedCornerShape(Tokens.RadiusTile),
+                            .then(
+                                if (selected) Modifier.background(PrimaryGradient, RoundedCornerShape(Tokens.RadiusTile))
+                                else Modifier.background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(Tokens.RadiusTile)),
                             )
                             .border(
                                 BorderStroke(1.dp, Color.White.copy(alpha = if (selected) 0.35f else 0.18f)),
@@ -1236,6 +1235,93 @@ private fun HomeScreen(
         }
         items(list, key = { it.key }) { sec ->
             SectionCard(sec) { onSection(sec) }
+        }
+    }
+}
+
+private fun RepoSwitcher(repo: String, totalWords: Int, onSwitch: (String) -> Unit) {
+    Column {
+        Text("مخزن واژه‌ها", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            RepoChip(
+                title = "مخزن فعلی",
+                sub = if (repo == REPO_CURRENT) "${faDigits(totalWords)} واژه" else "A1 تا B2",
+                selected = repo == REPO_CURRENT,
+                onClick = { onSwitch(REPO_CURRENT) },
+                modifier = Modifier.weight(1f),
+            )
+            RepoChip(
+                title = "Starten wir!",
+                sub = if (repo == REPO_STARTEN_WIR) "${faDigits(totalWords)} واژه · لکسیون" else "A1–B1 لکسیون + B2 Goethe",
+                selected = repo == REPO_STARTEN_WIR,
+                onClick = { onSwitch(REPO_STARTEN_WIR) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (repo == REPO_STARTEN_WIR) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "سطح B2 از مخزن فعلی است؛ Starten wir! جلد B2 ندارد.",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+private fun SectionCard(sec: SectionInfo, onClick: () -> Unit) {
+    GlassCard(
+        modifier = Modifier.fillMaxWidth().pressScale { onClick() },
+        shape = RoundedCornerShape(26.dp),
+        containerColor = glassSurface(),
+        border = glassBorder(),
+    ) {
+        Column(modifier = Modifier.padding(19.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Per-level tag (PWA spec): LTR, 900/21sp, per-level gradient.
+                Box(
+                    modifier = Modifier.background(levelTagBrush(sec.key), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 5.dp),
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            sec.key.uppercase(),
+                            color = Color.White,
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.Black,
+                        )
+                    }
+                }
+                if (sec.due > 0u) {
+                    Text(
+                        "${faDigits(sec.due.toInt())} مرور",
+                        color = AccentTeal,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(sec.title, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "${faDigits(sec.wordCount.toInt())} واژه در ${faDigits(sec.groupCount.toInt())} گروه",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+            GradientProgressBar(
+                if (sec.wordCount > 0u) sec.mastered.toFloat() / sec.wordCount.toFloat() else 0f,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "یادگرفته‌شده: ${faDigits(sec.mastered.toInt())} از ${faDigits(sec.wordCount.toInt())}",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
