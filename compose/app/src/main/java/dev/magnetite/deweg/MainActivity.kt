@@ -106,7 +106,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.LocalTextStyle
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -1239,6 +1239,7 @@ private fun HomeScreen(
     }
 }
 
+@Composable
 private fun RepoSwitcher(repo: String, totalWords: Int, onSwitch: (String) -> Unit) {
     Column {
         Text("مخزن واژه‌ها", fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -1270,6 +1271,7 @@ private fun RepoSwitcher(repo: String, totalWords: Int, onSwitch: (String) -> Un
     }
 }
 
+@Composable
 private fun SectionCard(sec: SectionInfo, onClick: () -> Unit) {
     GlassCard(
         modifier = Modifier.fillMaxWidth().pressScale { onClick() },
@@ -1322,6 +1324,31 @@ private fun SectionCard(sec: SectionInfo, onClick: () -> Unit) {
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+@Composable
+private fun RepoChip(title: String, sub: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .background(
+                if (selected) PrimaryGradient else Brush.linearGradient(
+                    listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.06f)),
+                ),
+                RoundedCornerShape(22.dp),
+            )
+            .border(
+                BorderStroke(1.dp, Color.White.copy(alpha = if (selected) 0.25f else 0.14f)),
+                RoundedCornerShape(22.dp),
+            )
+            .pressScale { onClick() }
+            .padding(horizontal = 17.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(sub, fontSize = 12.sp, color = Color.White.copy(alpha = 0.8f))
         }
     }
 }
