@@ -48,44 +48,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.AccountBalance
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Backup
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.ChatBubble
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Diamond
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.EmojiEvents
-import androidx.compose.material.icons.outlined.Favorite
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.GpsFixed
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.MedicalServices
-import androidx.compose.material.icons.outlined.Menu
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Quiz
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Shuffle
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.ShoppingCart
-import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material.icons.outlined.Style
-import androidx.compose.material.icons.outlined.Train
-import androidx.compose.material.icons.outlined.Upload
-import androidx.compose.material.icons.outlined.VolumeUp
-import androidx.compose.material.icons.outlined.Whatshot
-import androidx.compose.material.icons.outlined.Work
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -200,6 +162,7 @@ import uniffi.deweg_ffi.quiz
 import uniffi.deweg_ffi.searchWords
 import uniffi.deweg_ffi.sections
 import uniffi.deweg_ffi.setRepository
+import uniffi.deweg_ffi.wordById
 import uniffi.deweg_ffi.words
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -219,7 +182,7 @@ private object Tokens {
     val Text = Color(0xFFEEF3FA)
     val Muted = Color.White.copy(alpha = 0.66f)
     val RadiusCard = 28.dp
-    val RadiusButton = 16.dp
+    val RadiusButton = 20.dp
     val RadiusNav = 28.dp
     val RadiusTile = 18.dp
     val RadiusNode = 25.dp
@@ -285,8 +248,8 @@ private fun nodeFaceBrush(state: Int): Brush {
         0 -> listOf(
             0.00f to Color(0xFF070709).copy(alpha = 0.97f),
             0.34f to Color(0xFF0A0A0D).copy(alpha = 0.92f),
-            0.57f to Color(0xFF0C0C0F).copy(alpha = 0.50f),
-            0.84f to Color.White.copy(alpha = 0.10f),
+            0.57f to Color(0xFF0C0C0F).copy(alpha = 0.55f),
+            0.84f to Color.White.copy(alpha = 0.08f),
         )
         // .node-locked (darker overlay)
         2 -> listOf(
@@ -299,8 +262,8 @@ private fun nodeFaceBrush(state: Int): Brush {
         else -> listOf(
             0.00f to Color(0xFF070709).copy(alpha = 0.97f),
             0.34f to Color(0xFF0A0A0D).copy(alpha = 0.95f),
-            0.57f to Color(0xFF0C0C0F).copy(alpha = 0.60f),
-            0.84f to Color.White.copy(alpha = 0.05f),
+            0.57f to Color(0xFF0C0C0F).copy(alpha = 0.70f),
+            0.84f to Color.White.copy(alpha = 0.04f),
         )
     }
     return Brush.horizontalGradient(*stops.toTypedArray())
@@ -308,7 +271,7 @@ private fun nodeFaceBrush(state: Int): Brush {
 
 /** Darken a colour toward black (keeps alpha). Used for the plate UNDER
  * the node face so the face reads deep navy instead of vivid bright. */
-private fun darken(c: Color, amount: Float = 0.35f): Color =
+private fun darken(c: Color, amount: Float = 0.50f): Color =
     Color(
         red = c.red * (1f - amount),
         green = c.green * (1f - amount),
@@ -317,7 +280,7 @@ private fun darken(c: Color, amount: Float = 0.35f): Color =
     )
 
 /** Plate gradient for UNDER a node face (LessonCard icon + PathNode):
- * same stops as the plate, darkened 35% so the bright plate only tints
+ * same stops as the plate, darkened 50% so the bright plate only tints
  * the face through the dark overlay. Locked plates use the muted stops. */
 private fun facePlateBrush(plate: PlateColor, state: Int): Brush {
     val (l, d) = if (state == 2) {
@@ -335,6 +298,25 @@ private val TintOverlayBrush = Brush.linearGradient(
         Color(0xFF0E0E11).copy(alpha = 0.74f),
         Color(0xFF0E0E11).copy(alpha = 0.52f),
     ),
+)
+
+/**
+ * PWA `.glass` top sheen (v4.1.4): the glass is NOT flat dark — the PWA
+ * layers `inset 0 1px 0 rgba(255,255,255,.34)` + a soft white wash at the
+ * top over the 4-stop dark gradient. Compose has no backdrop blur and no
+ * inset shadows, so every glass surface gets this top sheen layer (white
+ * 8% fading to transparent over the top 30%) on top of its fill. Applied
+ * in GlassCard (lesson/word/progress/quiz cards), the stats pill, the nav
+ * bar, and every glass button — no surface stays flat matte dark.
+ */
+private val GlassSheenBrush = Brush.verticalGradient(
+    0.0f to Color.White.copy(alpha = 0.08f),
+    0.30f to Color.Transparent,
+)
+
+/** PWA quiz wrong-pick tint: GREY = 135deg hsl(250,6%,46%) -> hsl(250,8%,22%). */
+private val GreyTintBrush = Brush.linearGradient(
+    listOf(Color(0xFF716E7C), Color(0xFF35343D)),
 )
 
 /** PWA `.nav-btn.sel` dark overlay over the accent: 135deg
@@ -481,6 +463,7 @@ private fun GlassCard(
                 if (containerColor != null) Modifier.background(containerColor, shape)
                 else Modifier.background(containerBrush, shape),
             )
+            .background(GlassSheenBrush, shape)
             .border(border, shape)
             .clip(shape),
     ) { content() }
@@ -527,7 +510,7 @@ private fun extraDisplay(w: WordInfo): String = when {
 
 /**
  * Group title. In the Starten wir! repository groups are Lektionen:
- * "01 Super!" renders as «لکسیون ۱: Super!» (counts come from the FFI,
+ * "01 Super!" renders as «لکسیون 1: Super!» (counts come from the FFI,
  * never hardcoded). In the current repository the Persian title is used.
  */
 private fun groupTitle(g: GroupInfo, repo: String): String {
@@ -601,14 +584,15 @@ private sealed interface Screen {
     ) : Screen
     data class Quiz(val section: SectionInfo, val group: GroupInfo, val back: Screen = Screen.Home) : Screen
     data object Review : Screen
+    data object QuizTab : Screen
 }
 
 /** Top-level tab a screen belongs to, for bottom-bar selection. */
 private fun tabOf(screen: Screen): Screen = when (screen) {
     is Screen.Home -> Screen.Home
     is Screen.Learn, is Screen.Groups, is Screen.Words -> Screen.Learn
-    is Screen.Practice, is Screen.Cards, is Screen.Quiz -> Screen.Practice
-    is Screen.Review -> Screen.Review
+    is Screen.Practice, is Screen.Cards, is Screen.Quiz, is Screen.Review -> Screen.Practice
+    is Screen.QuizTab -> Screen.QuizTab
     is Screen.Progress -> Screen.Progress
 }
 
@@ -618,7 +602,8 @@ private fun backOf(screen: Screen): Screen = when (screen) {
     is Screen.Words -> Screen.Groups(screen.section)
     is Screen.Cards -> screen.back
     is Screen.Quiz -> screen.back
-    is Screen.Review, is Screen.Learn, is Screen.Practice, is Screen.Progress -> Screen.Home
+    is Screen.Review -> Screen.Practice
+    is Screen.Learn, is Screen.Practice, is Screen.Progress, is Screen.QuizTab -> Screen.Home
     Screen.Home -> Screen.Home
 }
 
@@ -628,12 +613,12 @@ private fun backOf(screen: Screen): Screen = when (screen) {
 private data class Topic(val icon: ImageVector, val fa: String, val secKey: String, val groupId: String)
 
 private val practicalTopics = listOf(
-    Topic(Icons.Outlined.ShoppingCart, "خرید", "a1", "16"),
-    Topic(Icons.Outlined.MedicalServices, "دکتر", "a1", "17"),
-    Topic(Icons.Outlined.Train, "سفر", "a2", "16"),
-    Topic(Icons.Outlined.Work, "کار", "b1", "17"),
-    Topic(Icons.Outlined.AccountBalance, "اداره", "a2", "18"),
-    Topic(Icons.Outlined.ChatBubble, "گفت‌وگو", "b1", "21"),
+    Topic(PwaIcons.cart, "خرید", "a1", "16"),
+    Topic(PwaIcons.cross, "دکتر", "a1", "17"),
+    Topic(PwaIcons.compass, "سفر", "a2", "16"),
+    Topic(PwaIcons.briefcase, "کار", "b1", "17"),
+    Topic(PwaIcons.landmark, "اداره", "a2", "18"),
+    Topic(PwaIcons.message, "گفت‌وگو", "b1", "21"),
 )
 
 class MainActivity : ComponentActivity() {
@@ -841,25 +826,31 @@ private fun App() {
                             label = { Text("خانه") },
                             selected = screen is Screen.Home,
                             onClick = { screen = Screen.Home; scope.launch { drawerState.close() } },
-                            icon = { Icon(Icons.Outlined.Home, contentDescription = null) },
+                            icon = { Icon(PwaIcons.home, contentDescription = null) },
                         )
                         NavigationDrawerItem(
                             label = { Text("یادگیری") },
                             selected = screen is Screen.Learn,
                             onClick = { screen = Screen.Learn; scope.launch { drawerState.close() } },
-                            icon = { Icon(Icons.Outlined.School, contentDescription = null) },
+                            icon = { Icon(PwaIcons.grad, contentDescription = null) },
                         )
                         NavigationDrawerItem(
                             label = { Text("تمرین") },
                             selected = screen is Screen.Practice,
                             onClick = { screen = Screen.Practice; scope.launch { drawerState.close() } },
-                            icon = { Icon(Icons.Outlined.Quiz, contentDescription = null) },
+                            icon = { Icon(PwaIcons.quiz, contentDescription = null) },
                         )
                         NavigationDrawerItem(
-                            label = { Text("مرور") },
+                            label = { Text("آزمون") },
+                            selected = screen is Screen.QuizTab,
+                            onClick = { screen = Screen.QuizTab; scope.launch { drawerState.close() } },
+                            icon = { Icon(PwaIcons.zap, contentDescription = null) },
+                        )
+                        NavigationDrawerItem(
+                            label = { Text("مرور امروز") },
                             selected = screen is Screen.Review,
                             onClick = { screen = Screen.Review; scope.launch { drawerState.close() } },
-                            icon = { Icon(Icons.Outlined.Refresh, contentDescription = null) },
+                            icon = { Icon(PwaIcons.rotate, contentDescription = null) },
                             badge = if (totalDue > 0) {
                                 { Text(totalDue.toString(), fontFamily = LatinFont) }
                             } else null,
@@ -868,7 +859,7 @@ private fun App() {
                             label = { Text("پیشرفت") },
                             selected = screen is Screen.Progress,
                             onClick = { screen = Screen.Progress; scope.launch { drawerState.close() } },
-                            icon = { Icon(Icons.Outlined.BarChart, contentDescription = null) },
+                            icon = { Icon(PwaIcons.barChart, contentDescription = null) },
                         )
                         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                         NavigationDrawerItem(
@@ -886,13 +877,13 @@ private fun App() {
                                     }
                                 }
                             },
-                            icon = { Icon(Icons.Outlined.Backup, contentDescription = null) },
+                            icon = { Icon(PwaIcons.backup, contentDescription = null) },
                         )
                         NavigationDrawerItem(
                             label = { Text("تنظیمات") },
                             selected = false,
                             onClick = { scope.launch { drawerState.close() }; showSettings = true },
-                            icon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                            icon = { Icon(PwaIcons.gear, contentDescription = null) },
                         )
                     }
                 }
@@ -937,6 +928,7 @@ private fun App() {
                 is Screen.Cards -> s.title to "${faDigits(s.items.size)} کارت"
                 is Screen.Quiz -> "آزمون" to s.section.title
                 Screen.Review -> "مرور امروز" to "${faDigits(totalDue)} واژه"
+                Screen.QuizTab -> "آزمون لغت" to ""
             }
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
                 CenterAlignedTopAppBar(
@@ -959,17 +951,17 @@ private fun App() {
                     navigationIcon = {
                         if (screen is Screen.Home) {
                             IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                Icon(Icons.Outlined.Menu, contentDescription = "منو")
+                                Icon(PwaIcons.menu, contentDescription = "منو")
                             }
                         } else {
                             IconButton(onClick = { screen = backOf(screen) }) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "بازگشت")
+                                Icon(PwaIcons.arrowBack, contentDescription = "بازگشت")
                             }
                         }
                     },
                     actions = {
                         FilledTonalIconButton(onClick = { showSettings = true }) {
-                            Icon(Icons.Outlined.Settings, contentDescription = "تنظیمات")
+                            Icon(PwaIcons.gear, contentDescription = "تنظیمات")
                         }
                     },
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
@@ -995,7 +987,7 @@ private fun App() {
                 modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                FloatingNav(tab = tabOf(screen), totalDue = totalDue) { tab ->
+                FloatingNav(tab = tabOf(screen)) { tab ->
                     screen = tab
                 }
             }
@@ -1112,6 +1104,14 @@ private fun App() {
                 Screen.Review -> ReviewScreen(storeJson, today, repo, speak, autoSpeak = autoSpeak) { sec, word, correct ->
                     save(grade(storeJson, sec, word.id, correct, today))
                 }
+                Screen.QuizTab -> QuizTabScreen(
+                    sections = allSections,
+                    storeJson = storeJson,
+                    speak = speak,
+                    onAnswer = { sec, wordId, correct ->
+                        save(grade(storeJson, sec, wordId, correct, today))
+                    },
+                )
             }
         }
         }
@@ -1147,22 +1147,23 @@ private fun DuoStatsBar(overallPct: Int, todayDue: Int, dailyGoal: Int, xp: Int,
         modifier = Modifier.fillMaxWidth()
             .shadow(18.dp, RoundedCornerShape(Tokens.RadiusNav), spotColor = Color.Black.copy(alpha = 0.55f))
             .background(charcoalGlass(), RoundedCornerShape(Tokens.RadiusNav))
+            .background(GlassSheenBrush, RoundedCornerShape(Tokens.RadiusNav))
             .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), RoundedCornerShape(Tokens.RadiusNav))
             .padding(horizontal = 20.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        StatPillItem(Icons.Outlined.EmojiEvents, "$overallPct%")
-        StatPillItem(Icons.Outlined.GpsFixed, "$todayDue/$dailyGoal")
-        StatPillItem(Icons.Outlined.Diamond, xp.toString())
-        StatPillItem(Icons.Outlined.Whatshot, streak.toString())
+        StatPillItem(PwaIcons.trophy, "$overallPct%")
+        StatPillItem(PwaIcons.target, "$todayDue/$dailyGoal")
+        StatPillItem(PwaIcons.gem, xp.toString())
+        StatPillItem(PwaIcons.flame, streak.toString())
     }
 }
 
 @Composable
 private fun StatPillItem(icon: ImageVector, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(6.dp))
         Text(text, fontFamily = LatinFont, fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color.White)
     }
@@ -1188,7 +1189,7 @@ private fun PracticeFabMenu(
                 onCheckedChange = { expanded = it },
             ) {
                 Icon(
-                    if (expanded) Icons.Outlined.Close else Icons.Outlined.Add,
+                    if (expanded) PwaIcons.x else PwaIcons.add,
                     contentDescription = if (expanded) "بستن منو" else "اقدام‌های تمرین",
                 )
             }
@@ -1196,17 +1197,17 @@ private fun PracticeFabMenu(
     ) {
         FloatingActionButtonMenuItem(
             onClick = { expanded = false; onCards() },
-            icon = { Icon(Icons.Outlined.Style, contentDescription = null) },
+            icon = { Icon(PwaIcons.copy, contentDescription = null) },
             text = { Text("فلش‌کارت") },
         )
         FloatingActionButtonMenuItem(
             onClick = { expanded = false; onQuiz() },
-            icon = { Icon(Icons.Outlined.Quiz, contentDescription = null) },
+            icon = { Icon(PwaIcons.quiz, contentDescription = null) },
             text = { Text("آزمون") },
         )
         FloatingActionButtonMenuItem(
             onClick = { expanded = false; onReview() },
-            icon = { Icon(Icons.Outlined.Refresh, contentDescription = null) },
+            icon = { Icon(PwaIcons.rotate, contentDescription = null) },
             text = { Text("مرور امروز") },
         )
     }
@@ -1279,7 +1280,7 @@ private fun SettingsSheet(
                 thumbContent = if (autoSpeak) {
                     {
                         Icon(
-                            Icons.Outlined.Check,
+                            PwaIcons.check,
                             contentDescription = null,
                             modifier = Modifier.size(SwitchDefaults.IconSize),
                         )
@@ -1300,23 +1301,25 @@ private data class NavTab(val screen: Screen, val icon: ImageVector, val label: 
  * the accent gradient; unselected tiles are translucent white.
  */
 @Composable
-private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
+private fun FloatingNav(tab: Screen, onTab: (Screen) -> Unit) {
     // PWA bottom deck, RTL order: Home (selected) -> Layers -> Folder
     // -> Zap -> User. The screens behind them stay DEweg's five tabs:
     // Learn = layers of levels, Practice = folders of decks,
-    // Review = quick due review, Progress = my profile/stats.
+    // QuizTab = the PWA quiz (word-bank, works at 0 progress),
+    // Progress = my profile/stats. The SRS review lives in the drawer
+    // ("مرور امروز") and the Practice FAB menu, not on this bar.
     val tabs = listOf(
-        NavTab(Screen.Home, Icons.Outlined.Home, "خانه"),
-        NavTab(Screen.Learn, Icons.Outlined.Layers, "یادگیری"),
-        NavTab(Screen.Practice, Icons.Outlined.Folder, "تمرین"),
-        NavTab(Screen.Review, Icons.Outlined.Bolt, "مرور"),
-        NavTab(Screen.Progress, Icons.Outlined.Person, "پیشرفت"),
+        NavTab(Screen.Home, PwaIcons.home, "خانه"),
+        NavTab(Screen.Learn, PwaIcons.layers, "یادگیری"),
+        NavTab(Screen.Practice, PwaIcons.folder, "تمرین"),
+        NavTab(Screen.QuizTab, PwaIcons.zap, "آزمون"),
+        NavTab(Screen.Progress, PwaIcons.user, "پیشرفت"),
     )
     val index = when (tab) {
         is Screen.Home -> 0
         is Screen.Learn -> 1
         is Screen.Practice -> 2
-        is Screen.Review -> 3
+        is Screen.QuizTab -> 3
         else -> 4
     }
     Box(
@@ -1327,6 +1330,7 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
             modifier = Modifier.fillMaxWidth().height(72.dp)
                 .shadow(18.dp, RoundedCornerShape(Tokens.RadiusNav), spotColor = Color.Black.copy(alpha = 0.55f))
                 .background(charcoalGlass(), RoundedCornerShape(Tokens.RadiusNav))
+                .background(GlassSheenBrush, RoundedCornerShape(Tokens.RadiusNav))
                 .border(
                     BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
                     RoundedCornerShape(Tokens.RadiusNav),
@@ -1338,13 +1342,14 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
         ) {
             tabs.forEachIndexed { i, t ->
                 val selected = i == index
-                val enabled = t.screen !is Screen.Review || totalDue > 0
+                // The bolt (quiz) tab is NEVER disabled: the PWA quiz is
+                // built from the word bank and works at 0 progress. The
+                // v4.1.3 bug was gating this tile on totalDue > 0.
                 Box(
                     modifier = Modifier.size(56.dp)
-                        .selectable(selected = selected, enabled = enabled, role = Role.Tab) { onTab(t.screen) }
+                        .selectable(selected = selected, role = Role.Tab) { onTab(t.screen) }
                         // PWA .glass-btn:active press scale .94.
-                        .pressScale(enabled = enabled, pressedScale = 0.94f) { onTab(t.screen) }
-                        .alpha(if (enabled) 1f else 0.45f)
+                        .pressScale(pressedScale = 0.94f) { onTab(t.screen) }
                         .then(
                             if (selected) Modifier
                                 .shadow(8.dp, RoundedCornerShape(Tokens.RadiusTile), spotColor = Color.Black.copy(alpha = 0.5f))
@@ -1371,7 +1376,7 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
                     Icon(
                         t.icon,
                         contentDescription = t.label,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(25.dp),
                         tint = if (selected) Color.White else Color.White.copy(alpha = 0.70f),
                     )
                 }
@@ -1434,6 +1439,7 @@ private fun ChunkyButton(text: String, onClick: () -> Unit, modifier: Modifier =
                 else Modifier.background(accentBrush(), RoundedCornerShape(Tokens.RadiusButton))
                     .background(TintOverlayBrush, RoundedCornerShape(Tokens.RadiusButton)),
             )
+            .background(GlassSheenBrush, RoundedCornerShape(Tokens.RadiusButton))
             .border(
                 BorderStroke(1.dp, Color.White.copy(alpha = if (secondary) 0.18f else 0.15f)),
                 RoundedCornerShape(Tokens.RadiusButton),
@@ -1523,12 +1529,13 @@ private fun GlassPillButton(text: String, icon: ImageVector, brush: Brush, modif
             .shadow(16.dp, RoundedCornerShape(16.dp), spotColor = Color.Black.copy(alpha = 0.55f))
             .background(brush, RoundedCornerShape(16.dp))
             .background(TintOverlayBrush, RoundedCornerShape(16.dp))
+            .background(GlassSheenBrush, RoundedCornerShape(16.dp))
             .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), RoundedCornerShape(16.dp))
             .pressScale(pressedScale = 0.94f) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
             Spacer(Modifier.width(8.dp))
             Text(text, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
@@ -1600,13 +1607,14 @@ private fun LessonCard(
                     )
                     // PWA .node-glass: the dark gradient is layered OVER
                     // the plate colour, so the plate tints the face. The
-                    // plate UNDER the face is darkened 35% so the face
+                    // plate UNDER the face is darkened 50% so the face
                     // reads deep navy, not vivid bright.
                     Box(
                         modifier = Modifier.size(82.dp)
                             .shadow(16.dp, RoundedCornerShape(Tokens.RadiusNode), spotColor = Color.Black.copy(alpha = 0.55f))
                             .background(facePlateBrush(plate, 1), RoundedCornerShape(Tokens.RadiusNode))
                             .background(nodeFaceBrush(1), RoundedCornerShape(Tokens.RadiusNode))
+                            .background(GlassSheenBrush, RoundedCornerShape(Tokens.RadiusNode))
                             .border(
                                 BorderStroke(1.dp, Color.White.copy(alpha = 0.38f)),
                                 RoundedCornerShape(Tokens.RadiusNode),
@@ -1614,7 +1622,7 @@ private fun LessonCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            Icons.Outlined.ChatBubble,
+                            PwaIcons.message,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(36.dp),
@@ -1642,8 +1650,8 @@ private fun LessonCard(
             )
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassPillButton("فلش‌کارت", Icons.Outlined.Style, plateBrush, Modifier.weight(1f), onCards)
-                GlassPillButton("فهرست لغات", Icons.Outlined.MenuBook, nextBrush, Modifier.weight(1f), onWords)
+                GlassPillButton("فلش‌کارت", PwaIcons.copy, plateBrush, Modifier.weight(1f), onCards)
+                GlassPillButton("فهرست لغات", PwaIcons.book, nextBrush, Modifier.weight(1f), onWords)
             }
         }
     }
@@ -1715,12 +1723,13 @@ private fun PathNode(
             )
             // PWA .node-glass: the dark gradient is layered OVER the
             // plate colour, so the plate tints the face. The plate UNDER
-            // the face is darkened 35% so the face reads deep navy.
+            // the face is darkened 50% so the face reads deep navy.
             Box(
                 modifier = Modifier.size(82.dp)
                     .shadow(16.dp, nodeShape, spotColor = Color.Black.copy(alpha = 0.55f))
                     .background(facePlateBrush(plate, state), nodeShape)
                     .background(nodeFaceBrush(state), nodeShape)
+                    .background(GlassSheenBrush, nodeShape)
                     .border(
                         BorderStroke(1.dp, Color.White.copy(alpha = 0.38f)),
                         nodeShape,
@@ -1731,19 +1740,19 @@ private fun PathNode(
             ) {
                 when (state) {
                     0 -> Icon(
-                        Icons.Outlined.Check,
+                        PwaIcons.check,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(34.dp),
                     )
                     1 -> Icon(
-                        Icons.Outlined.Star,
+                        PwaIcons.star,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(34.dp),
                     )
                     else -> Icon(
-                        Icons.Outlined.Lock,
+                        PwaIcons.lock,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(34.dp),
@@ -1936,6 +1945,9 @@ private fun SectionCard(sec: SectionInfo, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(Tokens.RadiusCard),
         colors = CardDefaults.elevatedCardColors(
+            // M3's default container is too light on this black theme;
+            // charcoal glass keeps the card in the Espresso family.
+            containerColor = Color(0xFF16161C),
             contentColor = Tokens.Text,
         ),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp),
@@ -2005,6 +2017,7 @@ private fun GradientButton(
             // UNDER the 120deg dark overlay, never raw saturated colour.
             .background(brush, RoundedCornerShape(16.dp))
             .background(TintOverlayBrush, RoundedCornerShape(16.dp))
+            .background(GlassSheenBrush, RoundedCornerShape(16.dp))
             .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), RoundedCornerShape(16.dp))
             .pressScale(pressedScale = 0.94f) { onClick() }
             .padding(horizontal = 24.dp, vertical = 13.dp),
@@ -2052,7 +2065,7 @@ private fun LearnScreen(list: List<SectionInfo>, repo: String, onSwitchRepo: (St
                     onClick = { levelFilter = null },
                     label = { Text("همه") },
                     leadingIcon = if (levelFilter == null) {
-                        { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                        { Icon(PwaIcons.check, contentDescription = null, modifier = Modifier.size(18.dp)) }
                     } else null,
                 )
                 listOf("a1", "a2", "b1", "b2").forEach { key ->
@@ -2061,7 +2074,7 @@ private fun LearnScreen(list: List<SectionInfo>, repo: String, onSwitchRepo: (St
                         onClick = { levelFilter = if (levelFilter == key) null else key },
                         label = { Text(key.uppercase(), fontFamily = LatinFont) },
                         leadingIcon = if (levelFilter == key) {
-                            { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                            { Icon(PwaIcons.check, contentDescription = null, modifier = Modifier.size(18.dp)) }
                         } else null,
                     )
                 }
@@ -2188,16 +2201,16 @@ private fun ProgressScreen(
                     Box(contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(
                             progress = { pctFloat },
-                            modifier = Modifier.size(120.dp),
+                            modifier = Modifier.size(128.dp),
                             color = accentSolid(),
-                            strokeWidth = 10.dp,
+                            strokeWidth = 11.dp,
                             trackColor = Color.White.copy(alpha = 0.10f),
                             strokeCap = StrokeCap.Round,
                         )
                         Text(
                             "$overallPct%",
                             fontFamily = LatinFont,
-                            fontSize = 28.sp,
+                            fontSize = 30.sp,
                             fontWeight = FontWeight.Black,
                             color = Color.White,
                         )
@@ -2205,7 +2218,7 @@ private fun ProgressScreen(
                     Spacer(Modifier.height(12.dp))
                     Text(
                         "${faDigits(totalMastered)} از ${faDigits(totalWords)} لغت را یاد گرفتی",
-                        fontSize = 15.sp,
+                        fontSize = 18.sp,
                         color = Color.White.copy(alpha = 0.90f),
                     )
                     Spacer(Modifier.height(8.dp))
@@ -2213,11 +2226,11 @@ private fun ProgressScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RingMeta(Icons.Outlined.Whatshot, "${faDigits(streak)} روز پیاپی")
+                        RingMeta(PwaIcons.flame, "${faDigits(streak)} روز پیاپی")
                         Text("·", color = Tokens.Muted)
-                        RingMeta(Icons.Outlined.Diamond, "${faDigits(xp)} امتیاز")
+                        RingMeta(PwaIcons.gem, "${faDigits(xp)} امتیاز")
                         Text("·", color = Tokens.Muted)
-                        RingMeta(Icons.Outlined.Favorite, "${faDigits(totalDue)} برای مرور")
+                        RingMeta(PwaIcons.heart, "${faDigits(totalDue)} برای مرور")
                     }
                 }
             }
@@ -2234,7 +2247,7 @@ private fun ProgressScreen(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "رنگ گره فعلی، نوار پیشرفت و دکمه‌ها را عوض می‌کند.",
-                        fontSize = 13.sp,
+                        fontSize = 18.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(12.dp))
@@ -2246,26 +2259,35 @@ private fun ProgressScreen(
                     ) {
                         PlatePalette.forEach { plate ->
                             val selected = plate.id == themeId
+                            // PWA .theme-dot: 44dp outer, inner .sw 34dp
+                            // with a 1px white 35% border; the selected dot
+                            // carries a white ring + an 18dp white check.
                             Box(
                                 modifier = Modifier.size(44.dp)
-                                    .background(plate.grad, CircleShape)
                                     .border(
-                                        BorderStroke(
-                                            if (selected) 2.dp else 1.dp,
-                                            Color.White.copy(alpha = if (selected) 0.9f else 0.25f),
-                                        ),
+                                        BorderStroke(2.dp, if (selected) Color.White else Color.Transparent),
                                         CircleShape,
                                     )
                                     .pressScale { onThemeChange(plate.id) },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                if (selected) {
-                                    Icon(
-                                        Icons.Outlined.Check,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp),
-                                    )
+                                Box(
+                                    modifier = Modifier.size(34.dp)
+                                        .background(plate.grad, CircleShape)
+                                        .border(
+                                            BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                                            CircleShape,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (selected) {
+                                        Icon(
+                                            PwaIcons.check,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2304,13 +2326,16 @@ private fun ProgressScreen(
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "امروز ${faDigits(doneToday)} تمرین انجام داده‌ای.",
-                        fontSize = 13.sp,
+                        fontSize = 15.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(8.dp))
-                    Box(
-                        modifier = Modifier.fillMaxWidth().height(8.dp)
-                            .background(Color.White.copy(alpha = 0.10f), RoundedCornerShape(999.dp)),
+                    // PWA progressBar under the goal line: 14dp track with
+                    // the accent fill for today's progress (was an empty
+                    // unfilled box in v4.1.3).
+                    ThinProgressBar(
+                        if (dailyGoal > 0) doneToday.toFloat() / dailyGoal.toFloat() else 0f,
+                        Modifier.fillMaxWidth(),
                     )
                 }
             }
@@ -2334,10 +2359,10 @@ private fun ProgressScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(40.dp)
                                     .background(
                                         PlatePalette[index % PlatePalette.size].grad,
-                                        RoundedCornerShape(12.dp),
+                                        RoundedCornerShape(14.dp),
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -2355,7 +2380,7 @@ private fun ProgressScreen(
                                     Text(
                                         sec.key.uppercase(),
                                         fontFamily = LatinFont,
-                                        fontSize = 15.sp,
+                                        fontSize = 16.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = Color.White,
                                         textAlign = TextAlign.Start,
@@ -2369,9 +2394,11 @@ private fun ProgressScreen(
                             Text(
                                 "${(pct * 100).roundToInt()}%",
                                 fontFamily = LatinFont,
-                                fontSize = 14.sp,
+                                fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color.White.copy(alpha = 0.85f),
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.width(48.dp),
                             )
                         }
                         if (index < list.lastIndex) Spacer(Modifier.height(12.dp))
@@ -2391,11 +2418,11 @@ private fun ProgressScreen(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "صدای آلمانی، واضح و با سرعت انسانی.",
-                        fontSize = 13.sp,
+                        fontSize = 18.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(12.dp))
-                    GlassWideButton("آزمایش صدا", Icons.Outlined.VolumeUp, Modifier.fillMaxWidth(), onTestTts)
+                    GlassWideButton("آزمایش صدا", PwaIcons.volume, Modifier.fillMaxWidth(), onTestTts)
                 }
             }
         }
@@ -2411,7 +2438,7 @@ private fun ProgressScreen(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "پیشرفت روی همین دستگاه ذخیره می‌شود. برای نگه‌داشتنش فایل پشتیبان بگیر.",
-                        fontSize = 13.sp,
+                        fontSize = 18.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(12.dp))
@@ -2419,8 +2446,8 @@ private fun ProgressScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        GlassWideButton("خروجی پشتیبان", Icons.Outlined.Download, Modifier.weight(1f), onExport)
-                        GlassWideButton("وارد کردن", Icons.Outlined.Upload, Modifier.weight(1f), onImport)
+                        GlassWideButton("خروجی پشتیبان", PwaIcons.download, Modifier.weight(1f), onExport)
+                        GlassWideButton("وارد کردن", PwaIcons.upload, Modifier.weight(1f), onImport)
                     }
                 }
             }
@@ -2438,7 +2465,7 @@ private fun ProgressScreen(
                     Text(
                         "Developer",
                         fontFamily = LatinFont,
-                        fontSize = 15.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
                     )
@@ -2446,7 +2473,7 @@ private fun ProgressScreen(
                     Text(
                         "github.com/MagnetiteDEV/deweg-android",
                         fontFamily = LatinFont,
-                        fontSize = 14.sp,
+                        fontSize = 16.sp,
                         color = Color.White,
                         textDecoration = TextDecoration.Underline,
                     )
@@ -2461,7 +2488,7 @@ private fun ProgressScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    Icons.Outlined.Delete,
+                    PwaIcons.trash,
                     contentDescription = null,
                     tint = Tokens.Muted,
                     modifier = Modifier.size(18.dp),
@@ -2474,7 +2501,7 @@ private fun ProgressScreen(
     if (showClearConfirm) {
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
-            icon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+            icon = { Icon(PwaIcons.trash, contentDescription = null) },
             title = { Text("پاک کردن پیشرفت") },
             text = { Text("همه واژه‌های یادگرفته‌شده و زنجیره روزها پاک می‌شود. مطمئنی؟") },
             confirmButton = {
@@ -2493,7 +2520,7 @@ private fun ProgressScreen(
 @Composable
 private fun RingMeta(icon: ImageVector, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, tint = Tokens.Muted, modifier = Modifier.size(16.dp))
+        Icon(icon, contentDescription = null, tint = Tokens.Muted, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(4.dp))
         Text(text, fontSize = 13.sp, color = Tokens.Muted)
     }
@@ -2521,9 +2548,10 @@ private fun RowTrack(progress: Float, modifier: Modifier = Modifier) {
 private fun GlassWideButton(text: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
         modifier = modifier.height(48.dp)
-            .shadow(16.dp, RoundedCornerShape(16.dp), spotColor = Color.Black.copy(alpha = 0.55f))
-            .background(GlassFillBrush, RoundedCornerShape(16.dp))
-            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), RoundedCornerShape(16.dp))
+            .shadow(16.dp, RoundedCornerShape(18.dp), spotColor = Color.Black.copy(alpha = 0.55f))
+            .background(GlassFillBrush, RoundedCornerShape(18.dp))
+            .background(GlassSheenBrush, RoundedCornerShape(18.dp))
+            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), RoundedCornerShape(18.dp))
             .pressScale(pressedScale = 0.94f) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
@@ -2578,7 +2606,7 @@ private fun GroupsScreen(section: SectionInfo, storeJson: String, repo: String, 
                     },
                     leadingContent = {
                         if (g.emoji.isNotEmpty()) Text(g.emoji, fontSize = 24.sp)
-                        else Icon(Icons.Outlined.GpsFixed, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                        else Icon(PwaIcons.target, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
                     },
                     trailingContent = {
                         Text(
@@ -2668,8 +2696,8 @@ private fun WordsScreen(
         item {
             Text(
                 title,
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Black,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -2680,24 +2708,25 @@ private fun WordsScreen(
                 modifier = Modifier.fillMaxWidth().height(56.dp)
                     .shadow(16.dp, RoundedCornerShape(28.dp), spotColor = Color.Black.copy(alpha = 0.55f))
                     .background(GlassFillBrush, RoundedCornerShape(28.dp))
+                    .background(GlassSheenBrush, RoundedCornerShape(28.dp))
                     .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), RoundedCornerShape(28.dp))
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        Icons.Outlined.Search,
+                        PwaIcons.search,
                         contentDescription = null,
                         tint = Color.White.copy(alpha = 0.70f),
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(21.dp),
                     )
                     Spacer(Modifier.width(10.dp))
                     Box(modifier = Modifier.weight(1f)) {
                         if (query.isEmpty()) {
                             Text(
                                 "جست‌وجو: واژه یا معنی…",
-                                color = Color.White.copy(alpha = 0.50f),
-                                fontSize = 15.sp,
+                                color = Color.White.copy(alpha = 0.55f),
+                                fontSize = 18.sp,
                             )
                         }
                         BasicTextField(
@@ -2707,7 +2736,7 @@ private fun WordsScreen(
                             singleLine = true,
                             textStyle = TextStyle(
                                 color = Color.White,
-                                fontSize = 15.sp,
+                                fontSize = 18.sp,
                                 fontFamily = PersianFont,
                             ),
                             cursorBrush = SolidColor(Color.White),
@@ -2720,7 +2749,7 @@ private fun WordsScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                Icons.Outlined.Close,
+                                PwaIcons.x,
                                 contentDescription = "پاک کن",
                                 tint = Color.White.copy(alpha = 0.70f),
                                 modifier = Modifier.size(20.dp),
@@ -2747,8 +2776,8 @@ private fun WordsScreen(
             Text(
                 if (query.isBlank()) "${list.size} لغت"
                 else "${list.size} نتیجه",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
+                color = Color.White.copy(alpha = 0.80f),
+                fontSize = 15.sp,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -2756,7 +2785,7 @@ private fun WordsScreen(
         item {
             GlassWideButton(
                 text = "تمرین تصادفی 15 لغت",
-                icon = Icons.Outlined.Shuffle,
+                icon = PwaIcons.shuffle,
                 onClick = {
                     val items = list.shuffled().take(15)
                     if (items.isNotEmpty()) onRandomPractice(items)
@@ -2862,27 +2891,27 @@ private fun WordCard(
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         ArticleText(
                             w.word,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Black,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.End,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text(w.meaning, fontSize = 17.sp)
+                    Text(w.meaning, fontSize = 18.sp)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         meta,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RoundGlassButton(Icons.Outlined.VolumeUp) { speak(w.speech) }
+                    RoundGlassButton(PwaIcons.volume) { speak(w.speech) }
                     RoundGlassButton(
-                        Icons.Outlined.Check,
+                        PwaIcons.check,
                         iconTint = if (learned) accentSolid() else Color.White,
                     ) { onToggleLearned() }
                 }
@@ -2892,7 +2921,7 @@ private fun WordCard(
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Text(
                         w.beispiel,
-                        fontSize = 15.sp,
+                        fontSize = 18.sp,
                         textAlign = TextAlign.End,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -2902,8 +2931,8 @@ private fun WordCard(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     w.tarjomeh,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp,
+                    color = Color.White.copy(alpha = 0.90f),
+                    fontSize = 18.sp,
                 )
             }
         }
@@ -2918,6 +2947,7 @@ private fun RoundGlassButton(icon: ImageVector, iconTint: Color = Color.White, o
         modifier = Modifier.size(44.dp)
             .shadow(8.dp, CircleShape, spotColor = Color.Black.copy(alpha = 0.5f))
             .background(GlassFillBrush, CircleShape)
+            .background(GlassSheenBrush, CircleShape)
             .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), CircleShape)
             .pressScale(pressedScale = 0.94f) { onClick() },
         contentAlignment = Alignment.Center,
@@ -2934,6 +2964,7 @@ private fun LessonFilterChip(text: String, selected: Boolean, onClick: () -> Uni
         modifier = Modifier
             .shadow(if (selected) 8.dp else 0.dp, RoundedCornerShape(999.dp), spotColor = Color.Black.copy(alpha = 0.5f))
             .background(if (selected) accentBrush() else GlassFillBrush, RoundedCornerShape(999.dp))
+            .background(GlassSheenBrush, RoundedCornerShape(999.dp))
             .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), RoundedCornerShape(999.dp))
             .pressScale(pressedScale = 0.94f) { onClick() }
             .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -2942,7 +2973,7 @@ private fun LessonFilterChip(text: String, selected: Boolean, onClick: () -> Uni
         Text(
             text,
             color = Color.White,
-            fontSize = 15.sp,
+            fontSize = 16.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
         )
     }
@@ -3101,7 +3132,7 @@ private fun Flashcard(w: WordInfo, level: String, flipped: Boolean, speak: (Stri
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                Icons.Outlined.VolumeUp,
+                                PwaIcons.volume,
                                 contentDescription = "تلفظ",
                                 modifier = Modifier.size(21.dp),
                                 tint = accentSolid(),
@@ -3187,15 +3218,329 @@ private fun CardsScreen(
                 brush = DunnoGradient,
                 onClick = { onGrade(w, false); index++; flipped = false },
                 modifier = Modifier.weight(1f).height(52.dp),
-                icon = Icons.Outlined.Close,
+                icon = PwaIcons.x,
             )
             GradientButton(
                 text = "بلدم",
                 brush = accentBrush(),
                 onClick = { onGrade(w, true); index++; flipped = false },
                 modifier = Modifier.weight(1f).height(52.dp),
-                icon = Icons.Outlined.Check,
+                icon = PwaIcons.check,
             )
+        }
+    }
+}
+
+/**
+ * Quiz tab (bottom-nav bolt) — Espresso PWA `quizHtml()` exactly: title,
+ * lesson chips, progress bar + N/M counter, question card with a speak
+ * pill when the German word is asked, 4 option buttons (correct = accent
+ * tint, wrong pick = grey tint), feedback card with the example, result
+ * card with trophy + "آزمون تازه".
+ *
+ * Built from the word bank via the FFI `quiz(sec, group, seed)` — whole
+ * section when the group is empty, capped at 10 questions like the PWA —
+ * NOT from due/learned words. That was the v4.1.3 bug: the bolt tab opened
+ * the SRS review (empty at 0 progress) and the tile itself was disabled
+ * while totalDue == 0. A quiz tab that shows nothing at 0 progress is a
+ * bug, not a state. Answers grade through the same SRS path as the group
+ * quiz, so XP/streak/progress all update.
+ */
+@Composable
+private fun QuizTabScreen(
+    sections: List<SectionInfo>,
+    storeJson: String,
+    speak: (String) -> Unit,
+    onAnswer: (String, String, Boolean) -> Unit,
+) {
+    val heroSec = sections.firstOrNull { it.mastered < it.wordCount } ?: sections.firstOrNull()
+    var sectionKey by remember { mutableStateOf(heroSec?.key ?: "a1") }
+    val sectionGroups = remember(sectionKey, storeJson) { groups(sectionKey, storeJson) }
+    var lessonGroupId by remember { mutableStateOf<String?>(null) }
+    var seed by remember { mutableStateOf(System.currentTimeMillis()) }
+    val questions: List<QuestionInfo> = remember(sectionKey, lessonGroupId, seed) {
+        runCatching { quiz(sectionKey, lessonGroupId ?: "", seed.toULong()) }
+            .getOrDefault(emptyList()).take(10)
+    }
+    var index by remember(seed) { mutableStateOf(0) }
+    var picked by remember(seed) { mutableStateOf<Int?>(null) }
+    var score by remember(seed) { mutableStateOf(0) }
+    // Current question + its word record. These MUST live here, at the
+    // top of the composable: `remember` cannot be called inside the
+    // LazyColumn content lambda (LazyListScope is not a @Composable scope).
+    val currentQ = questions.getOrNull(index)
+    val target = remember(currentQ?.wordId) {
+        currentQ?.let { runCatching { wordById(it.wordId) }.getOrNull() }
+    }
+    val asksGerman = currentQ?.prompt?.startsWith("معادل آلمانی") == true
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 120.dp),
+    ) {
+        // Title (PWA .headword 26px).
+        item {
+            Text(
+                "آزمون لغت",
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        // Section chips (DEweg has 4 levels; the PWA has one — the lesson
+        // chips below are the PWA row, this row only picks the level).
+        item {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                sections.forEach { sec ->
+                    LessonFilterChip(sec.key.uppercase(), sectionKey == sec.key) {
+                        sectionKey = sec.key
+                        lessonGroupId = null
+                        seed = System.currentTimeMillis()
+                    }
+                }
+            }
+        }
+        // Lesson chips (PWA .chips): "همه" + "درس N", Latin digits.
+        item {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LessonFilterChip("همه", lessonGroupId == null) {
+                    lessonGroupId = null
+                    seed = System.currentTimeMillis()
+                }
+                sectionGroups.forEachIndexed { idx, g ->
+                    LessonFilterChip("درس ${idx + 1}", lessonGroupId == g.id) {
+                        lessonGroupId = g.id
+                        seed = System.currentTimeMillis()
+                    }
+                }
+            }
+        }
+        if (questions.isEmpty()) {
+            item {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("برای این درس آزمون ساخته نشد.", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        } else if (index >= questions.size) {
+            // Result card (PWA: trophy, "نتیجه: X از Y", "آزمون تازه").
+            item {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(Tokens.RadiusCard),
+                    border = glassBorder(),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(
+                            PwaIcons.trophy,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(44.dp),
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "نتیجه: ${faDigits(score)} از ${faDigits(questions.size)}",
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(20.dp))
+                        ChunkyButton(
+                            text = "آزمون تازه",
+                            onClick = { seed = System.currentTimeMillis() },
+                        )
+                    }
+                }
+            }
+        } else if (currentQ != null) {
+            val q = currentQ
+            // PWA shows the speak pill when the German word is the prompt
+            // (meaning question); when the Persian meaning is the prompt
+            // ("معادل آلمانی …") there is no pill.
+            // Progress row: thin accent track + "N/M" counter, Latin.
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ThinProgressBar(index.toFloat() / questions.size.toFloat(), Modifier.weight(1f))
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        "${faDigits(index + 1)}/${faDigits(questions.size)}",
+                        fontFamily = LatinFont,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                }
+            }
+            // Question card: prompt + big word + speak pill.
+            item {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(Tokens.RadiusCard),
+                    border = glassBorder(),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            if (asksGerman) "معادل آلمانی کدام است؟" else "معنی فارسی کدام است؟",
+                            fontSize = 18.sp,
+                            color = Color.White.copy(alpha = 0.85f),
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text(
+                                if (asksGerman) (target?.meaning ?: q.prompt) else (target?.word ?: q.prompt),
+                                fontFamily = LatinFont,
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.Black,
+                                color = Color.White,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        if (!asksGerman && target != null) {
+                            Spacer(Modifier.height(16.dp))
+                            Box(
+                                modifier = Modifier.height(48.dp)
+                                    .shadow(16.dp, RoundedCornerShape(999.dp), spotColor = Color.Black.copy(alpha = 0.55f))
+                                    .background(GlassFillBrush, RoundedCornerShape(999.dp))
+                                    .background(GlassSheenBrush, RoundedCornerShape(999.dp))
+                                    .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), RoundedCornerShape(999.dp))
+                                    .pressScale(pressedScale = 0.94f) { speak(target.speech) }
+                                    .padding(horizontal = 20.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        PwaIcons.volume,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(21.dp),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("تلفظ", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // 4 option buttons (PWA .opt: radius 22dp, padding 16dp).
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    q.options.forEachIndexed { i, opt ->
+                        val isPicked = picked == i
+                        val isCorrect = i == q.correctIndex.toInt()
+                        val brush = when {
+                            picked != null && isCorrect -> accentBrush()
+                            picked != null && isPicked -> GreyTintBrush
+                            else -> GlassFillBrush
+                        }
+                        GlassCard(
+                            modifier = Modifier.fillMaxWidth()
+                                .pressScale(enabled = picked == null) {
+                                    picked = i
+                                    val ok = isCorrect
+                                    if (ok) score++
+                                    onAnswer(sectionKey, q.wordId, ok)
+                                },
+                            shape = RoundedCornerShape(22.dp),
+                            containerBrush = brush,
+                            border = glassBorder(),
+                        ) {
+                            if (q.ltrOptions) {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Text(
+                                        opt,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                        textAlign = TextAlign.Start,
+                                    )
+                                }
+                            } else {
+                                Text(opt, fontSize = 18.sp, modifier = Modifier.padding(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            // Feedback card after a pick (PWA .glass-soft, radius 24dp):
+            // verdict + correct answer + example + "سؤال بعدی".
+            if (picked != null) {
+                val pickedCorrect = picked == q.correctIndex.toInt()
+                item {
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        containerBrush = GlassSoftBrush,
+                        border = glassBorder(),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                if (pickedCorrect) "درست است! آفرین"
+                                else "پاسخ درست: ${q.options[q.correctIndex.toInt()]}",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp,
+                                textAlign = TextAlign.Center,
+                            )
+                            // Hoisted to locals: `target?.x == true` does not
+                            // smart-cast `target`, so direct `target.x` use
+                            // inside that `if` would not compile.
+                            val ex = target?.beispiel.orEmpty()
+                            val exFa = target?.tarjomeh.orEmpty()
+                            if (ex.isNotEmpty()) {
+                                Spacer(Modifier.height(8.dp))
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Text(
+                                        ex,
+                                        fontSize = 18.sp,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                                if (exFa.isNotEmpty()) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        exFa,
+                                        fontSize = 18.sp,
+                                        color = Color.White.copy(alpha = 0.90f),
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(16.dp))
+                            Box(
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                                    .shadow(16.dp, RoundedCornerShape(18.dp), spotColor = Color.Black.copy(alpha = 0.55f))
+                                    .background(accentBrush(), RoundedCornerShape(18.dp))
+                                    .background(TintOverlayBrush, RoundedCornerShape(18.dp))
+                                    .background(GlassSheenBrush, RoundedCornerShape(18.dp))
+                                    .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), RoundedCornerShape(18.dp))
+                                    .pressScale(pressedScale = 0.94f) { index++; picked = null },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("سؤال بعدی", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -3227,13 +3572,20 @@ private fun QuizScreen(
         LaunchedEffect(Unit) { onFinish(passed) }
         Box(modifier = Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    PwaIcons.trophy,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(44.dp),
+                )
+                Spacer(Modifier.height(12.dp))
                 Text(
                     if (passed) "درس کامل شد!" else "کمی دیگر تمرین کن",
                     fontSize = 22.sp, fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "${faDigits(score)} پاسخ درست از ${faDigits(questions.size)} پرسش",
+                    "نتیجه: ${faDigits(score)} از ${faDigits(questions.size)}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(20.dp))
@@ -3252,18 +3604,43 @@ private fun QuizScreen(
     }
     val q = questions[index]
     Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
-        Text("${faDigits(index + 1)} از ${faDigits(questions.size)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(12.dp))
-        Text(q.prompt, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(20.dp))
+        // PWA quiz progress: thin accent track + "N/M" counter, Latin.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ThinProgressBar(index.toFloat() / questions.size.toFloat(), Modifier.weight(1f))
+            Spacer(Modifier.width(12.dp))
+            Text(
+                "${faDigits(index + 1)}/${faDigits(questions.size)}",
+                fontFamily = LatinFont,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        // PWA question card: centred glass card, prompt inside.
+        GlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(Tokens.RadiusCard),
+            border = glassBorder(),
+        ) {
+            Text(
+                q.prompt,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(20.dp),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
         q.options.forEachIndexed { i, opt ->
             val isPicked = picked == i
             val isCorrect = i == q.correctIndex.toInt()
-            val container = when {
-                picked == null -> glassSurface()
-                isCorrect -> Color(0xFF0E7A55)
-                isPicked -> Color(0xFF8C2E2E)
-                else -> glassSurface()
+            // PWA option states: neutral = dark glass, correct pick =
+            // accent tint, wrong pick = grey tint. Never green/red fills.
+            val containerBrush = when {
+                picked != null && isCorrect -> accentBrush()
+                picked != null && isPicked -> GreyTintBrush
+                else -> GlassFillBrush
             }
             GlassCard(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
@@ -3273,16 +3650,16 @@ private fun QuizScreen(
                         if (ok) score++
                         onAnswer(q.wordId, ok)
                     },
-                shape = RoundedCornerShape(16.dp),
-                containerColor = container,
+                shape = RoundedCornerShape(22.dp),
+                containerBrush = containerBrush,
                 border = glassBorder(),
             ) {
                 if (q.ltrOptions) {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Text(opt, modifier = Modifier.fillMaxWidth().padding(16.dp), textAlign = TextAlign.Start)
+                        Text(opt, fontSize = 18.sp, modifier = Modifier.fillMaxWidth().padding(16.dp), textAlign = TextAlign.Start)
                     }
                 } else {
-                    Text(opt, modifier = Modifier.padding(16.dp))
+                    Text(opt, fontSize = 18.sp, modifier = Modifier.padding(16.dp))
                 }
             }
         }
@@ -3362,14 +3739,14 @@ private fun ReviewScreen(
                 brush = DunnoGradient,
                 onClick = { onGrade(sec, w, false); index++; flipped = false },
                 modifier = Modifier.weight(1f).height(52.dp),
-                icon = Icons.Outlined.Close,
+                icon = PwaIcons.x,
             )
             GradientButton(
                 text = "بلدم",
                 brush = accentBrush(),
                 onClick = { onGrade(sec, w, true); index++; flipped = false },
                 modifier = Modifier.weight(1f).height(52.dp),
-                icon = Icons.Outlined.Check,
+                icon = PwaIcons.check,
             )
         }
     }
