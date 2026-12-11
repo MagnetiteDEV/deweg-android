@@ -419,8 +419,7 @@ private fun groupTitle(g: GroupInfo, repo: String): String {
     return "لکسیون ${faDigits(num)}: $name"
 }
 
-private fun faDigits(n: Int): String =
-    n.toString().map { c -> if (c.isDigit()) "۰۱۲۳۴۵۶۷۸۹"[c - '0'] else c }.joinToString("")
+private fun faDigits(n: Int): String = n.toString()
 
 /**
  * German word with gender colour coding (learn-deutsch convention):
@@ -1074,7 +1073,7 @@ private fun SettingsSheet(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text("۵", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("۵۰", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("50", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(16.dp))
         Row(
@@ -1939,7 +1938,7 @@ private fun ProgressScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text("۵", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("۵۰", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("50", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
