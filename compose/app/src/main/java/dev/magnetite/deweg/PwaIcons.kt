@@ -6,8 +6,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
-import androidx.compose.ui.graphics.vector.PathFillType
-import androidx.compose.ui.graphics.vector.pathData
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
 /**
@@ -26,13 +26,14 @@ object PwaIcons {
 
     private fun icon(name: String, block: PathBuilder.() -> Unit): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
-            addPath(
-                pathData = pathData(block),
-                pathFillType = PathFillType.NonZero,
+            path(
+                fill = null,
                 stroke = SolidColor(Color.White),
                 strokeLineWidth = 1.9f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
+                pathFillType = PathFillType.NonZero,
+                pathBuilder = block,
             )
         }.build()
 
