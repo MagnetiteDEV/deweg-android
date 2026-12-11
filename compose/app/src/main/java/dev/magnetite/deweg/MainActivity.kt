@@ -47,38 +47,52 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChatBubble
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Diamond
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.GpsFixed
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Style
-import androidx.compose.material.icons.filled.Whatshot
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Quiz
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.ChatBubble
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Diamond
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.Favorite
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.GpsFixed
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MedicalServices
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Quiz
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Shuffle
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.ShoppingCart
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material.icons.outlined.Train
+import androidx.compose.material.icons.outlined.Upload
+import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.Whatshot
+import androidx.compose.material.icons.outlined.Work
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -103,9 +117,6 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SearchBar
-import androidx.compose.material3.SearchBarDefaults
-import androidx.compose.material3.ExpandedFullScreenSearchBar
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
@@ -124,7 +135,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.rememberDrawerState
-import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -136,7 +146,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -147,7 +156,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -170,6 +181,8 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -196,6 +209,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.time.LocalDate
+import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -259,33 +273,59 @@ private fun charcoalGlass(alpha: Float = 0.65f): Color = Color(0xFF16161C).copy(
 /** Dark glass face over a coloured plate (Espresso .node-glass): the
  * 102deg gradient is layered OVER the plate colour, so the plate shows
  * through the fading dark overlay — the face is NOT a solid dark tile.
- * Stops are exact per state (normal / done / locked). The Compose
- * default diagonal is used for the 102deg direction. */
+ * Stops are exact per state (normal / done / locked). The PWA axis is
+ * 102deg (nearly horizontal: dark on the LEFT, plate showing on the
+ * RIGHT), so this is a horizontal gradient — NOT the default diagonal,
+ * which left only the top-left corner dark and made the face look like
+ * a bright blue wash. Stops darkened slightly vs the PWA so the face
+ * reads deep navy, not candy-bright. */
 private fun nodeFaceBrush(state: Int): Brush {
     val stops = when (state) {
         // .node-done
         0 -> listOf(
             0.00f to Color(0xFF070709).copy(alpha = 0.97f),
-            0.34f to Color(0xFF0A0A0D).copy(alpha = 0.90f),
-            0.57f to Color(0xFF0C0C0F).copy(alpha = 0.38f),
-            0.84f to Color.White.copy(alpha = 0.14f),
+            0.34f to Color(0xFF0A0A0D).copy(alpha = 0.92f),
+            0.57f to Color(0xFF0C0C0F).copy(alpha = 0.50f),
+            0.84f to Color.White.copy(alpha = 0.10f),
         )
         // .node-locked (darker overlay)
         2 -> listOf(
             0.00f to Color(0xFF070709).copy(alpha = 0.97f),
-            0.34f to Color(0xFF0A0A0D).copy(alpha = 0.95f),
-            0.57f to Color(0xFF0C0C0F).copy(alpha = 0.64f),
-            0.84f to Color.White.copy(alpha = 0.05f),
+            0.34f to Color(0xFF0A0A0D).copy(alpha = 0.97f),
+            0.57f to Color(0xFF0C0C0F).copy(alpha = 0.72f),
+            0.84f to Color.White.copy(alpha = 0.03f),
         )
         // .node-glass (current / normal)
         else -> listOf(
             0.00f to Color(0xFF070709).copy(alpha = 0.97f),
-            0.34f to Color(0xFF0A0A0D).copy(alpha = 0.93f),
-            0.57f to Color(0xFF0C0C0F).copy(alpha = 0.48f),
-            0.84f to Color.White.copy(alpha = 0.07f),
+            0.34f to Color(0xFF0A0A0D).copy(alpha = 0.95f),
+            0.57f to Color(0xFF0C0C0F).copy(alpha = 0.60f),
+            0.84f to Color.White.copy(alpha = 0.05f),
         )
     }
-    return Brush.linearGradient(*stops.toTypedArray())
+    return Brush.horizontalGradient(*stops.toTypedArray())
+}
+
+/** Darken a colour toward black (keeps alpha). Used for the plate UNDER
+ * the node face so the face reads deep navy instead of vivid bright. */
+private fun darken(c: Color, amount: Float = 0.35f): Color =
+    Color(
+        red = c.red * (1f - amount),
+        green = c.green * (1f - amount),
+        blue = c.blue * (1f - amount),
+        alpha = c.alpha,
+    )
+
+/** Plate gradient for UNDER a node face (LessonCard icon + PathNode):
+ * same stops as the plate, darkened 35% so the bright plate only tints
+ * the face through the dark overlay. Locked plates use the muted stops. */
+private fun facePlateBrush(plate: PlateColor, state: Int): Brush {
+    val (l, d) = if (state == 2) {
+        muteTowardGrey(plate.light) to muteTowardGrey(plate.dark)
+    } else {
+        plate.light to plate.dark
+    }
+    return Brush.linearGradient(listOf(darken(l), darken(d)))
 }
 
 /** PWA `tinted()`: 120deg dark overlay over a plate (lesson buttons,
@@ -583,15 +623,17 @@ private fun backOf(screen: Screen): Screen = when (screen) {
 }
 
 /** Practical everyday topics shown on Home, each opening one new group. */
-private data class Topic(val emoji: String, val fa: String, val secKey: String, val groupId: String)
+// Practical topics use PWA line icons, never emoji (the PWA has no
+// emoji in its chrome; group emoji from the word data stays as content).
+private data class Topic(val icon: ImageVector, val fa: String, val secKey: String, val groupId: String)
 
 private val practicalTopics = listOf(
-    Topic("🛒", "خرید", "a1", "16"),
-    Topic("🩺", "دکتر", "a1", "17"),
-    Topic("🚆", "سفر", "a2", "16"),
-    Topic("💼", "کار", "b1", "17"),
-    Topic("🏛️", "اداره", "a2", "18"),
-    Topic("💬", "گفت‌وگو", "b1", "21"),
+    Topic(Icons.Outlined.ShoppingCart, "خرید", "a1", "16"),
+    Topic(Icons.Outlined.MedicalServices, "دکتر", "a1", "17"),
+    Topic(Icons.Outlined.Train, "سفر", "a2", "16"),
+    Topic(Icons.Outlined.Work, "کار", "b1", "17"),
+    Topic(Icons.Outlined.AccountBalance, "اداره", "a2", "18"),
+    Topic(Icons.Outlined.ChatBubble, "گفت‌وگو", "b1", "21"),
 )
 
 class MainActivity : ComponentActivity() {
@@ -749,6 +791,24 @@ private fun App() {
     // per section by sections(); stale streaks already read as 0.
     val streak = allSections.maxOfOrNull { it.streak.toInt() } ?: 0
 
+    // Answers given today: the store keeps a per-section "days" map
+    // (keyed "YYYY-MM-DD", incremented by grade() on every answer), so
+    // this is the real done-today count for the PWA-style
+    // "امروز X تمرین انجام داده‌ای" line. No FFI change needed.
+    val doneToday = remember(storeJson) {
+        runCatching {
+            val root = JSONObject(storeJson)
+            val state = if (root.has("state")) root.getJSONObject("state") else root
+            val todayKey = LocalDate.now().toString()
+            var n = 0
+            val keys = state.keys()
+            while (keys.hasNext()) {
+                n += state.optJSONObject(keys.next())?.optJSONObject("days")?.optInt(todayKey, 0) ?: 0
+            }
+            n
+        }.getOrDefault(0)
+    }
+
     BackHandler(enabled = screen !is Screen.Home) {
         screen = backOf(screen)
     }
@@ -781,25 +841,25 @@ private fun App() {
                             label = { Text("خانه") },
                             selected = screen is Screen.Home,
                             onClick = { screen = Screen.Home; scope.launch { drawerState.close() } },
-                            icon = { Icon(Icons.Filled.Home, contentDescription = null) },
+                            icon = { Icon(Icons.Outlined.Home, contentDescription = null) },
                         )
                         NavigationDrawerItem(
                             label = { Text("یادگیری") },
                             selected = screen is Screen.Learn,
                             onClick = { screen = Screen.Learn; scope.launch { drawerState.close() } },
-                            icon = { Icon(Icons.Filled.School, contentDescription = null) },
+                            icon = { Icon(Icons.Outlined.School, contentDescription = null) },
                         )
                         NavigationDrawerItem(
                             label = { Text("تمرین") },
                             selected = screen is Screen.Practice,
                             onClick = { screen = Screen.Practice; scope.launch { drawerState.close() } },
-                            icon = { Icon(Icons.Filled.Quiz, contentDescription = null) },
+                            icon = { Icon(Icons.Outlined.Quiz, contentDescription = null) },
                         )
                         NavigationDrawerItem(
                             label = { Text("مرور") },
                             selected = screen is Screen.Review,
                             onClick = { screen = Screen.Review; scope.launch { drawerState.close() } },
-                            icon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                            icon = { Icon(Icons.Outlined.Refresh, contentDescription = null) },
                             badge = if (totalDue > 0) {
                                 { Text(totalDue.toString(), fontFamily = LatinFont) }
                             } else null,
@@ -808,7 +868,7 @@ private fun App() {
                             label = { Text("پیشرفت") },
                             selected = screen is Screen.Progress,
                             onClick = { screen = Screen.Progress; scope.launch { drawerState.close() } },
-                            icon = { Icon(Icons.Filled.BarChart, contentDescription = null) },
+                            icon = { Icon(Icons.Outlined.BarChart, contentDescription = null) },
                         )
                         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                         NavigationDrawerItem(
@@ -826,13 +886,13 @@ private fun App() {
                                     }
                                 }
                             },
-                            icon = { Icon(Icons.Filled.Backup, contentDescription = null) },
+                            icon = { Icon(Icons.Outlined.Backup, contentDescription = null) },
                         )
                         NavigationDrawerItem(
                             label = { Text("تنظیمات") },
                             selected = false,
                             onClick = { scope.launch { drawerState.close() }; showSettings = true },
-                            icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                            icon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
                         )
                     }
                 }
@@ -856,7 +916,7 @@ private fun App() {
                         onQuiz = {
                             screen = Screen.Quiz(
                                 fabSection,
-                                GroupInfo("", "", "همه واژه‌ها", "🎯", 0u, 0u, false),
+                                GroupInfo("", "", "همه واژه‌ها", "", 0u, 0u, false),
                                 Screen.Practice,
                             )
                         },
@@ -899,17 +959,17 @@ private fun App() {
                     navigationIcon = {
                         if (screen is Screen.Home) {
                             IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                Icon(Icons.Filled.Menu, contentDescription = "منو")
+                                Icon(Icons.Outlined.Menu, contentDescription = "منو")
                             }
                         } else {
                             IconButton(onClick = { screen = backOf(screen) }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت")
+                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "بازگشت")
                             }
                         }
                     },
                     actions = {
                         FilledTonalIconButton(onClick = { showSettings = true }) {
-                            Icon(Icons.Filled.Settings, contentDescription = "تنظیمات")
+                            Icon(Icons.Outlined.Settings, contentDescription = "تنظیمات")
                         }
                     },
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
@@ -968,19 +1028,61 @@ private fun App() {
                         themeId = it
                         prefs.edit().putString(KEY_THEME, it).apply()
                     },
+                    streak = streak,
+                    xp = totalMastered * 10,
+                    totalDue = totalDue,
+                    doneToday = doneToday,
+                    onTestTts = { speak("Guten Tag, wie geht es dir?") },
+                    onExport = {
+                        val text = runCatching { storeFile.readText() }.getOrNull().orEmpty()
+                        scope.launch {
+                            if (text.isNotBlank()) {
+                                clipboard.setText(AnnotatedString(text))
+                                snackbarHostState.showSnackbar("پیشرفت در حافظه کپی شد")
+                            } else {
+                                snackbarHostState.showSnackbar("هنوز پیشرفتی ذخیره نشده است")
+                            }
+                        }
+                    },
+                    onImport = {
+                        val text = clipboard.getText()?.text.orEmpty()
+                        scope.launch {
+                            if (text.isBlank()) {
+                                snackbarHostState.showSnackbar("چیزی در حافظه نیست")
+                            } else if (!text.trimStart().startsWith("{")) {
+                                snackbarHostState.showSnackbar("فایل پشتیبان معتبر نیست")
+                            } else {
+                                save(text)
+                                snackbarHostState.showSnackbar("پیشرفت بازیابی شد")
+                            }
+                        }
+                    },
+                    onClearProgress = {
+                        runCatching { storeFile.delete() }
+                        save("")
+                        scope.launch { snackbarHostState.showSnackbar("پیشرفت پاک شد") }
+                    },
                 )
                 is Screen.Groups -> GroupsScreen(s.section, storeJson, repo) { screen = Screen.Words(s.section, it) }
                 is Screen.Words -> WordsScreen(
-                    s.section, s.group, speak,
-                    onCards = {
+                    s.section, s.group,
+                    title = groupTitle(s.group, repo),
+                    storeJson = storeJson,
+                    overallPct = if (totalWords > 0) totalMastered * 100 / totalWords else 0,
+                    todayDue = totalDue,
+                    dailyGoal = dailyGoal,
+                    xp = totalMastered * 10,
+                    streak = streak,
+                    speak = speak,
+                    onRandomPractice = { items ->
                         screen = Screen.Cards(
-                            "فلش‌کارت", s.section.key,
-                            words(s.section.key, s.group.id),
+                            "تمرین تصادفی", s.section.key, items,
                             Screen.Words(s.section, s.group),
-                            section = s.section, group = s.group,
                         )
                     },
-                    onQuiz = { screen = Screen.Quiz(s.section, s.group, Screen.Words(s.section, s.group)) },
+                    onToggleLearned = { w, learned ->
+                        save(grade(storeJson, s.section.key, w.id, !learned, today))
+                    },
                 )
                 is Screen.Cards -> CardsScreen(
                     s.items, s.sec, speak,
@@ -1050,10 +1152,10 @@ private fun DuoStatsBar(overallPct: Int, todayDue: Int, dailyGoal: Int, xp: Int,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        StatPillItem(Icons.Filled.EmojiEvents, "$overallPct%")
-        StatPillItem(Icons.Filled.GpsFixed, "$todayDue/$dailyGoal")
-        StatPillItem(Icons.Filled.Diamond, xp.toString())
-        StatPillItem(Icons.Filled.Whatshot, streak.toString())
+        StatPillItem(Icons.Outlined.EmojiEvents, "$overallPct%")
+        StatPillItem(Icons.Outlined.GpsFixed, "$todayDue/$dailyGoal")
+        StatPillItem(Icons.Outlined.Diamond, xp.toString())
+        StatPillItem(Icons.Outlined.Whatshot, streak.toString())
     }
 }
 
@@ -1086,7 +1188,7 @@ private fun PracticeFabMenu(
                 onCheckedChange = { expanded = it },
             ) {
                 Icon(
-                    if (expanded) Icons.Filled.Close else Icons.Filled.Add,
+                    if (expanded) Icons.Outlined.Close else Icons.Outlined.Add,
                     contentDescription = if (expanded) "بستن منو" else "اقدام‌های تمرین",
                 )
             }
@@ -1094,17 +1196,17 @@ private fun PracticeFabMenu(
     ) {
         FloatingActionButtonMenuItem(
             onClick = { expanded = false; onCards() },
-            icon = { Icon(Icons.Filled.Style, contentDescription = null) },
+            icon = { Icon(Icons.Outlined.Style, contentDescription = null) },
             text = { Text("فلش‌کارت") },
         )
         FloatingActionButtonMenuItem(
             onClick = { expanded = false; onQuiz() },
-            icon = { Icon(Icons.Filled.Quiz, contentDescription = null) },
+            icon = { Icon(Icons.Outlined.Quiz, contentDescription = null) },
             text = { Text("آزمون") },
         )
         FloatingActionButtonMenuItem(
             onClick = { expanded = false; onReview() },
-            icon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+            icon = { Icon(Icons.Outlined.Refresh, contentDescription = null) },
             text = { Text("مرور امروز") },
         )
     }
@@ -1177,7 +1279,7 @@ private fun SettingsSheet(
                 thumbContent = if (autoSpeak) {
                     {
                         Icon(
-                            Icons.Filled.Check,
+                            Icons.Outlined.Check,
                             contentDescription = null,
                             modifier = Modifier.size(SwitchDefaults.IconSize),
                         )
@@ -1199,12 +1301,16 @@ private data class NavTab(val screen: Screen, val icon: ImageVector, val label: 
  */
 @Composable
 private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
+    // PWA bottom deck, RTL order: Home (selected) -> Layers -> Folder
+    // -> Zap -> User. The screens behind them stay DEweg's five tabs:
+    // Learn = layers of levels, Practice = folders of decks,
+    // Review = quick due review, Progress = my profile/stats.
     val tabs = listOf(
-        NavTab(Screen.Home, Icons.Filled.Home, "خانه"),
-        NavTab(Screen.Learn, Icons.Filled.School, "یادگیری"),
-        NavTab(Screen.Practice, Icons.Filled.Quiz, "تمرین"),
-        NavTab(Screen.Review, Icons.Filled.Refresh, "مرور"),
-        NavTab(Screen.Progress, Icons.Filled.BarChart, "پیشرفت"),
+        NavTab(Screen.Home, Icons.Outlined.Home, "خانه"),
+        NavTab(Screen.Learn, Icons.Outlined.Layers, "یادگیری"),
+        NavTab(Screen.Practice, Icons.Outlined.Folder, "تمرین"),
+        NavTab(Screen.Review, Icons.Outlined.Bolt, "مرور"),
+        NavTab(Screen.Progress, Icons.Outlined.Person, "پیشرفت"),
     )
     val index = when (tab) {
         is Screen.Home -> 0
@@ -1236,7 +1342,8 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
                 Box(
                     modifier = Modifier.size(56.dp)
                         .selectable(selected = selected, enabled = enabled, role = Role.Tab) { onTab(t.screen) }
-                        .pressScale(enabled = enabled) { onTab(t.screen) }
+                        // PWA .glass-btn:active press scale .94.
+                        .pressScale(enabled = enabled, pressedScale = 0.94f) { onTab(t.screen) }
                         .alpha(if (enabled) 1f else 0.45f)
                         .then(
                             if (selected) Modifier
@@ -1245,22 +1352,27 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
                                 // gradient — NOT a bright solid blue.
                                 .background(accentBrush(), RoundedCornerShape(Tokens.RadiusTile))
                                 .background(NavSelOverlayBrush, RoundedCornerShape(Tokens.RadiusTile))
-                            else Modifier.background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(Tokens.RadiusTile)),
-                        )
-                        .border(
-                            // PWA .nav-btn.sel has no border (only an inset
-                            // top highlight); unselected tiles keep the
-                            // subtle .18 border.
-                            BorderStroke(1.dp, Color.White.copy(alpha = if (selected) 0f else 0.18f)),
-                            RoundedCornerShape(Tokens.RadiusTile),
+                                // PWA inset top highlight rgba(255,255,255,.55):
+                                // approximated with a top sheen (no inset
+                                // shadows in Compose).
+                                .background(
+                                    Brush.verticalGradient(
+                                        0.0f to Color.White.copy(alpha = 0.55f),
+                                        0.18f to Color.Transparent,
+                                    ),
+                                    RoundedCornerShape(Tokens.RadiusTile),
+                                )
+                            // PWA unselected .nav-btn: dark glass only (the
+                            // bar's glass shows through), no fill, no border.
+                            else Modifier,
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         t.icon,
                         contentDescription = t.label,
-                        modifier = Modifier.size(26.dp),
-                        tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp),
+                        tint = if (selected) Color.White else Color.White.copy(alpha = 0.70f),
                     )
                 }
             }
@@ -1432,11 +1544,13 @@ private fun GlassPillButton(text: String, icon: ImageVector, brush: Brush, modif
 private fun LessonCard(
     group: GroupInfo,
     lessonNo: Int,
-    plateBrush: Brush,
-    nextBrush: Brush,
+    plate: PlateColor,
+    nextPlate: PlateColor,
     onCards: () -> Unit,
     onWords: () -> Unit,
 ) {
+    val plateBrush = plate.grad
+    val nextBrush = nextPlate.grad
     val deTitle = if (group.id.isNotEmpty() && group.de.startsWith(group.id)) {
         group.de.removePrefix(group.id).trim()
     } else {
@@ -1485,11 +1599,13 @@ private fun LessonCard(
                             .background(plateBrush, RoundedCornerShape(Tokens.RadiusNode)),
                     )
                     // PWA .node-glass: the dark gradient is layered OVER
-                    // the plate colour, so the plate tints the face.
+                    // the plate colour, so the plate tints the face. The
+                    // plate UNDER the face is darkened 35% so the face
+                    // reads deep navy, not vivid bright.
                     Box(
                         modifier = Modifier.size(82.dp)
                             .shadow(16.dp, RoundedCornerShape(Tokens.RadiusNode), spotColor = Color.Black.copy(alpha = 0.55f))
-                            .background(plateBrush, RoundedCornerShape(Tokens.RadiusNode))
+                            .background(facePlateBrush(plate, 1), RoundedCornerShape(Tokens.RadiusNode))
                             .background(nodeFaceBrush(1), RoundedCornerShape(Tokens.RadiusNode))
                             .border(
                                 BorderStroke(1.dp, Color.White.copy(alpha = 0.38f)),
@@ -1498,7 +1614,7 @@ private fun LessonCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            Icons.Filled.ChatBubble,
+                            Icons.Outlined.ChatBubble,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(36.dp),
@@ -1526,8 +1642,8 @@ private fun LessonCard(
             )
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassPillButton("فلش‌کارت", Icons.Filled.Style, plateBrush, Modifier.weight(1f), onCards)
-                GlassPillButton("فهرست لغات", Icons.Filled.MenuBook, nextBrush, Modifier.weight(1f), onWords)
+                GlassPillButton("فلش‌کارت", Icons.Outlined.Style, plateBrush, Modifier.weight(1f), onCards)
+                GlassPillButton("فهرست لغات", Icons.Outlined.MenuBook, nextBrush, Modifier.weight(1f), onWords)
             }
         }
     }
@@ -1598,11 +1714,12 @@ private fun PathNode(
                     .background(plateBrush, nodeShape),
             )
             // PWA .node-glass: the dark gradient is layered OVER the
-            // plate colour, so the plate tints the face.
+            // plate colour, so the plate tints the face. The plate UNDER
+            // the face is darkened 35% so the face reads deep navy.
             Box(
                 modifier = Modifier.size(82.dp)
                     .shadow(16.dp, nodeShape, spotColor = Color.Black.copy(alpha = 0.55f))
-                    .background(plateBrush, nodeShape)
+                    .background(facePlateBrush(plate, state), nodeShape)
                     .background(nodeFaceBrush(state), nodeShape)
                     .border(
                         BorderStroke(1.dp, Color.White.copy(alpha = 0.38f)),
@@ -1614,19 +1731,19 @@ private fun PathNode(
             ) {
                 when (state) {
                     0 -> Icon(
-                        Icons.Filled.Check,
+                        Icons.Outlined.Check,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(34.dp),
+                        modifier = Modifier.size(36.dp),
                     )
                     1 -> Icon(
-                        Icons.Filled.Star,
+                        Icons.Outlined.Star,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(34.dp),
+                        modifier = Modifier.size(36.dp),
                     )
                     else -> Icon(
-                        Icons.Filled.Lock,
+                        Icons.Outlined.Lock,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(34.dp),
@@ -1686,8 +1803,8 @@ private fun HomeScreen(
                     LessonCard(
                         group = currentGroup,
                         lessonNo = currentIndex + 1,
-                        plateBrush = plateFor(currentIndex).grad,
-                        nextBrush = plateFor(currentIndex + 1).grad,
+                        plate = plateFor(currentIndex),
+                        nextPlate = plateFor(currentIndex + 1),
                         onCards = {
                             onCards(
                                 "فلش‌کارت ${groupTitle(currentGroup, repo)}",
@@ -1740,7 +1857,7 @@ private fun HomeScreen(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Text(topic.emoji, fontSize = 26.sp)
+                                Icon(topic.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
                                 Spacer(Modifier.height(4.dp))
                                 Text(topic.fa, fontWeight = FontWeight.SemiBold)
                             }
@@ -1935,7 +2052,7 @@ private fun LearnScreen(list: List<SectionInfo>, repo: String, onSwitchRepo: (St
                     onClick = { levelFilter = null },
                     label = { Text("همه") },
                     leadingIcon = if (levelFilter == null) {
-                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                        { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
                     } else null,
                 )
                 listOf("a1", "a2", "b1", "b2").forEach { key ->
@@ -1944,7 +2061,7 @@ private fun LearnScreen(list: List<SectionInfo>, repo: String, onSwitchRepo: (St
                         onClick = { levelFilter = if (levelFilter == key) null else key },
                         label = { Text(key.uppercase(), fontFamily = LatinFont) },
                         leadingIcon = if (levelFilter == key) {
-                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                            { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
                         } else null,
                     )
                 }
@@ -1963,7 +2080,7 @@ private fun PracticeScreen(
     onCards: (String, String, List<WordInfo>) -> Unit,
     onQuiz: (SectionInfo, GroupInfo) -> Unit,
 ) {
-    val allGroup = GroupInfo("", "", "همه واژه‌ها", "🎯", 0u, 0u, false)
+    val allGroup = GroupInfo("", "", "همه واژه‌ها", "", 0u, 0u, false)
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -2012,49 +2129,102 @@ private fun PracticeScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
+/**
+ * Progress screen rebuilt to match the Espresso PWA "Me" tab exactly:
+ * stats pill, big progress ring, theme picker, daily goal, per-lesson
+ * progress rows, TTS test, backup, Developer box, clear progress.
+ * All numbers Latin, all icons OUTLINE, all surfaces dark PWA glass.
+ * Values are real (store-driven); only layout/styling follows the PWA.
+ */
+@Composable
 private fun ProgressScreen(
     list: List<SectionInfo>,
     dailyGoal: Int,
     onGoalChange: (Int) -> Unit,
     themeId: String,
     onThemeChange: (String) -> Unit,
+    streak: Int,
+    xp: Int,
+    totalDue: Int,
+    doneToday: Int,
+    onTestTts: () -> Unit,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
+    onClearProgress: () -> Unit,
 ) {
     val totalWords = list.sumOf { it.wordCount.toInt() }
     val totalMastered = list.sumOf { it.mastered.toInt() }
-    val totalDue = list.sumOf { it.due.toInt() }
+    val overallPct = if (totalWords > 0) (totalMastered * 100 / totalWords) else 0
+    val pctFloat = if (totalWords > 0) totalMastered.toFloat() / totalWords.toFloat() else 0f
     // Daily-goal Slider with SliderState (non-deprecated 1.5.0 form).
     val sliderState = rememberSliderState(
         value = dailyGoal.toFloat(),
         trackRange = 5f..50f,
         steps = 8,
     )
+    var showClearConfirm by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        // Bottom clearance so the last card scrolls fully clear of
+        // Bottom clearance so the last item scrolls fully clear of
         // the floating pill nav (nav ~92dp + 24dp clearance).
         contentPadding = PaddingValues(bottom = 120.dp),
     ) {
+        // 1. Stats pill (same as Home).
         item {
-            Text("پیشرفت", fontSize = 22.sp, fontWeight = FontWeight.Black)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "در مجموع ${faDigits(totalMastered)} از ${faDigits(totalWords)} واژه را یاد گرفته‌ای." +
-                    if (totalDue > 0) " ${faDigits(totalDue)} واژه برای مرور داری." else "",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
+            DuoStatsBar(overallPct, totalDue, dailyGoal, xp, streak)
         }
+        // 2. Big progress ring (PWA "Me" tab).
         item {
-            // Stats grid (PWA spec): 3 glass stat cards.
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatCard("${faDigits(totalWords)}", "همه واژه‌ها", Modifier.weight(1f))
-                StatCard("${faDigits(totalMastered)}", "یادگرفته‌شده", Modifier.weight(1f))
-                StatCard("${faDigits(totalDue)}", "مرور امروز", Modifier.weight(1f))
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(Tokens.RadiusCard),
+                border = glassBorder(),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(
+                            progress = { pctFloat },
+                            modifier = Modifier.size(120.dp),
+                            color = accentSolid(),
+                            strokeWidth = 10.dp,
+                            trackColor = Color.White.copy(alpha = 0.10f),
+                            strokeCap = StrokeCap.Round,
+                        )
+                        Text(
+                            "$overallPct%",
+                            fontFamily = LatinFont,
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White,
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "${faDigits(totalMastered)} از ${faDigits(totalWords)} لغت را یاد گرفتی",
+                        fontSize = 15.sp,
+                        color = Color.White.copy(alpha = 0.90f),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RingMeta(Icons.Outlined.Whatshot, "${faDigits(streak)} روز پیاپی")
+                        Text("·", color = Tokens.Muted)
+                        RingMeta(Icons.Outlined.Diamond, "${faDigits(xp)} امتیاز")
+                        Text("·", color = Tokens.Muted)
+                        RingMeta(Icons.Outlined.Favorite, "${faDigits(totalDue)} برای مرور")
+                    }
+                }
             }
         }
+        // 3. Theme picker (Espresso): 7 GlassIcons plate colours.
         item {
-            // Theme picker (Espresso): 7 GlassIcons plate colours.
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(Tokens.RadiusCard),
@@ -2062,6 +2232,12 @@ private fun ProgressScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text("رنگ تم", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "رنگ گره فعلی، نوار پیشرفت و دکمه‌ها را عوض می‌کند.",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Spacer(Modifier.height(12.dp))
                     // 7 fixed 44dp circles; horizontally scrollable so
                     // none is ever squeezed — all stay perfect circles.
@@ -2086,7 +2262,7 @@ private fun ProgressScreen(
                             ) {
                                 if (selected) {
                                     Icon(
-                                        Icons.Filled.Check,
+                                        Icons.Outlined.Check,
                                         contentDescription = null,
                                         tint = Color.White,
                                         modifier = Modifier.size(20.dp),
@@ -2098,9 +2274,9 @@ private fun ProgressScreen(
                 }
             }
         }
+        // 4. Daily goal (PWA): value top-left, glass slider, done line,
+        // second thin empty track.
         item {
-            // Daily goal: professional Slider, discrete 5-word steps,
-            // live value label as the bubble equivalent.
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(28.dp),
@@ -2114,9 +2290,11 @@ private fun ProgressScreen(
                     ) {
                         Text("هدف روزانه", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            "${faDigits(sliderState.value.roundToInt())} واژه در روز",
-                            color = accentSolid(),
-                            fontWeight = FontWeight.SemiBold,
+                            faDigits(sliderState.value.roundToInt()),
+                            fontFamily = LatinFont,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color.White,
                         )
                     }
                     GlassRangeSlider(
@@ -2124,90 +2302,236 @@ private fun ProgressScreen(
                         onValueChange = { sliderState.value = it; onGoalChange(it.roundToInt()) },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("5", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("50", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "امروز ${faDigits(doneToday)} تمرین انجام داده‌ای.",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(8.dp)
+                            .background(Color.White.copy(alpha = 0.10f), RoundedCornerShape(999.dp)),
+                    )
                 }
             }
         }
-        items(list, key = { it.key }) { sec ->
+        // 5. Per-lesson progress (PWA "پیشرفت درس‌ها"): one row per
+        // section — numbered plate-colour chip, Latin name, thin track,
+        // percent at the left. Rows in lesson order.
+        item {
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(28.dp),
                 border = glassBorder(),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(sec.title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        if (sec.due > 0u) {
+                    Text("پیشرفت درس‌ها", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(12.dp))
+                    list.forEachIndexed { index, sec ->
+                        val pct = if (sec.wordCount > 0u) sec.mastered.toFloat() / sec.wordCount.toFloat() else 0f
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier.size(36.dp)
+                                    .background(
+                                        PlatePalette[index % PlatePalette.size].grad,
+                                        RoundedCornerShape(12.dp),
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "${index + 1}",
+                                    fontFamily = LatinFont,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color.White,
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Text(
+                                        sec.key.uppercase(),
+                                        fontFamily = LatinFont,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White,
+                                        textAlign = TextAlign.Start,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                                Spacer(Modifier.height(5.dp))
+                                RowTrack(pct)
+                            }
+                            Spacer(Modifier.width(10.dp))
                             Text(
-                                "${faDigits(sec.due.toInt())} مرور",
-                                color = accentSolid(),
+                                "${(pct * 100).roundToInt()}%",
+                                fontFamily = LatinFont,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
+                                color = Color.White.copy(alpha = 0.85f),
                             )
                         }
+                        if (index < list.lastIndex) Spacer(Modifier.height(12.dp))
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "یادگرفته‌شده: ${faDigits(sec.mastered.toInt())} از ${faDigits(sec.wordCount.toInt())} واژه",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        "در حال یادگیری: ${faDigits(sec.learning.toInt())} واژه",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    GradientProgressBar(
-                        if (sec.wordCount > 0u) sec.mastered.toFloat() / sec.wordCount.toFloat() else 0f,
-                    )
                 }
             }
         }
+        // 6. Pronunciation test (PWA "صدای تلفظ").
         item {
-            val uriHandler = LocalUriHandler.current
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
+                border = glassBorder(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("صدای تلفظ", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "صدای آلمانی، واضح و با سرعت انسانی.",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    GlassWideButton("آزمایش صدا", Icons.Outlined.VolumeUp, Modifier.fillMaxWidth(), onTestTts)
+                }
+            }
+        }
+        // 7. Progress backup (PWA "پشتیبان پیشرفت").
+        item {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
+                border = glassBorder(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("پشتیبان پیشرفت", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "پیشرفت روی همین دستگاه ذخیره می‌شود. برای نگه‌داشتنش فایل پشتیبان بگیر.",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        GlassWideButton("خروجی پشتیبان", Icons.Outlined.Download, Modifier.weight(1f), onExport)
+                        GlassWideButton("وارد کردن", Icons.Outlined.Upload, Modifier.weight(1f), onImport)
+                    }
+                }
+            }
+        }
+        // 8. Developer box (PWA-style, English title, DEweg repo link).
+        item {
             GlassCard(
                 modifier = Modifier.fillMaxWidth().pressScale {
-                    uriHandler.openUri("https://github.com/MagnetiteDEV")
+                    uriHandler.openUri("https://github.com/MagnetiteDEV/deweg-android")
                 },
                 shape = RoundedCornerShape(28.dp),
                 border = glassBorder(),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("توسعه‌دهنده", fontSize = 13.sp, color = accentSolid(), fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(4.dp))
-                    Text("MagnetiteDEV", fontSize = 18.sp, fontWeight = FontWeight.Black)
                     Text(
-                        "github.com/MagnetiteDEV",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 13.sp,
+                        "Developer",
+                        fontFamily = LatinFont,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "github.com/MagnetiteDEV/deweg-android",
+                        fontFamily = LatinFont,
+                        fontSize = 14.sp,
+                        color = Color.White,
+                        textDecoration = TextDecoration.Underline,
                     )
                 }
             }
         }
+        // 9. Clear progress (PWA bottom action; confirm dialog).
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().pressScale { showClearConfirm = true },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Outlined.Delete,
+                    contentDescription = null,
+                    tint = Tokens.Muted,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("پاک کردن پیشرفت", color = Tokens.Muted, fontSize = 14.sp)
+            }
+        }
+    }
+    if (showClearConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            icon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+            title = { Text("پاک کردن پیشرفت") },
+            text = { Text("همه واژه‌های یادگرفته‌شده و زنجیره روزها پاک می‌شود. مطمئنی؟") },
+            confirmButton = {
+                TextButton(onClick = { showClearConfirm = false; onClearProgress() }) {
+                    Text("پاک کن", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirm = false }) { Text("لغو") }
+            },
+        )
     }
 }
 
+/** Small muted icon + text used under the progress ring. */
 @Composable
-private fun StatCard(value: String, label: String, modifier: Modifier = Modifier) {
-    GlassCard(
-        modifier = modifier,
-        shape = RoundedCornerShape(28.dp),
-        border = glassBorder(),
+private fun RingMeta(icon: ImageVector, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = Tokens.Muted, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(text, fontSize = 13.sp, color = Tokens.Muted)
+    }
+}
+
+/** Thin 8dp progress track for the per-lesson rows (PWA row track). */
+@Composable
+private fun RowTrack(progress: Float, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.fillMaxWidth().height(8.dp)
+            .background(Color.White.copy(alpha = 0.10f), RoundedCornerShape(999.dp)),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 19.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(value, fontSize = 25.sp, fontWeight = FontWeight.Black)
-            Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(
+            modifier = Modifier.align(Alignment.CenterStart)
+                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                .fillMaxHeight()
+                .background(accentBrush(), RoundedCornerShape(999.dp)),
+        )
+    }
+}
+
+/** Wide dark-glass button (PWA .glass button): 48dp, 16dp radius,
+ * .glass fill + white 15% border — no colour tint, no saturated gradient. */
+@Composable
+private fun GlassWideButton(text: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier = modifier.height(48.dp)
+            .shadow(16.dp, RoundedCornerShape(16.dp), spotColor = Color.Black.copy(alpha = 0.55f))
+            .background(GlassFillBrush, RoundedCornerShape(16.dp))
+            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), RoundedCornerShape(16.dp))
+            .pressScale(pressedScale = 0.94f) { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(text, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -2253,7 +2577,10 @@ private fun GroupsScreen(section: SectionInfo, storeJson: String, repo: String, 
                             }
                         }
                     },
-                    leadingContent = { Text(g.emoji, fontSize = 24.sp) },
+                    leadingContent = {
+                        if (g.emoji.isNotEmpty()) Text(g.emoji, fontSize = 24.sp)
+                        else Icon(Icons.Outlined.GpsFixed, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                    },
                     trailingContent = {
                         Text(
                             "${faDigits(g.mastered.toInt())}/${faDigits(g.wordCount.toInt())}",
@@ -2270,97 +2597,203 @@ private fun GroupsScreen(section: SectionInfo, storeJson: String, repo: String, 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+/**
+ * Words list (PWA «لغات» screen — same structure): stats pill, big bold
+ * title, search pill, lesson filter chips, count line, random-practice
+ * button, then one glass card per word (word big bold, meaning, muted
+ * meta «extra · درس N», example + translation, two 44dp round glass
+ * buttons top-left: speaker + check). All numbers Latin, all icons
+ * OUTLINE, all surfaces dark PWA glass. Search/filter/TTS/mark-learned
+ * logic is the existing one — only layout/styling follows the PWA.
+ */
+@Composable
 private fun WordsScreen(
     section: SectionInfo,
     group: GroupInfo,
+    title: String,
+    storeJson: String,
+    overallPct: Int,
+    todayDue: Int,
+    dailyGoal: Int,
+    xp: Int,
+    streak: Int,
     speak: (String) -> Unit,
-    onCards: () -> Unit,
-    onQuiz: () -> Unit,
+    onRandomPractice: (List<WordInfo>) -> Unit,
+    onToggleLearned: (WordInfo, Boolean) -> Unit,
 ) {
-    val searchBarState = rememberSearchBarState()
-    val textFieldState = rememberTextFieldState()
-    val scope = rememberCoroutineScope()
-    var selected by remember(section.key, group.id) { mutableStateOf<WordInfo?>(null) }
     var query by remember(section.key, group.id) { mutableStateOf("") }
-    LaunchedEffect(textFieldState) {
-        snapshotFlow { textFieldState.text.toString() }.collect { query = it }
+    // Lesson filter chips: «همه» (null) + one per group of the section,
+    // in lesson order. Default = the group this screen was opened for.
+    val sectionGroups = remember(section.key, storeJson) { groups(section.key, storeJson) }
+    var selectedGroupId by remember(section.key, group.id) { mutableStateOf<String?>(group.id) }
+    var selected by remember(section.key, group.id) { mutableStateOf<WordInfo?>(null) }
+    // Words the user has answered correctly at least once (or mastered):
+    // the check button's state. Recomputed when the store changes.
+    val learnedIds = remember(storeJson, section.key) {
+        runCatching {
+            val root = JSONObject(storeJson)
+            val state = if (root.has("state")) root.getJSONObject("state") else root
+            val sec = state.optJSONObject(section.key) ?: return@runCatching emptySet<String>()
+            val cards = sec.optJSONObject("cards") ?: return@runCatching emptySet<String>()
+            val ids = mutableSetOf<String>()
+            val keys = cards.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                val c = cards.optJSONObject(id) ?: continue
+                if (c.optInt("c", 0) > 0 || c.optDouble("m", 0.0) != 0.0) ids.add(id)
+            }
+            ids
+        }.getOrDefault(emptySet())
     }
-    val list = remember(section.key, group.id, query) {
-        if (query.isBlank()) words(section.key, group.id)
-        else searchWords(section.key, group.id, query)
+    val baseList = remember(section.key, selectedGroupId) {
+        if (selectedGroupId == null) words(section.key, "")
+        else words(section.key, selectedGroupId!!)
     }
-    // Slot SearchBar (M3E): the same input field drives the collapsed
-    // bar and the full-screen search view.
-    val inputField: @Composable () -> Unit = {
-        SearchBarDefaults.InputField(
-            searchBarState = searchBarState,
-            textFieldState = textFieldState,
-            onSearch = { scope.launch { searchBarState.animateToCollapsed() } },
-            placeholder = { Text("جست‌وجوی واژه") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-        )
+    val list = remember(baseList, query, selectedGroupId) {
+        if (query.isBlank()) baseList
+        else if (selectedGroupId == null) {
+            baseList.filter { it.word.contains(query, ignoreCase = true) || it.meaning.contains(query) }
+        } else searchWords(section.key, selectedGroupId!!, query)
     }
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ChunkyButton(text = "فلش‌کارت", onClick = onCards, modifier = Modifier.weight(1f))
-            ChunkyButton(text = "آزمون", onClick = onQuiz, modifier = Modifier.weight(1f), secondary = true)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        // Bottom clearance so the last card scrolls fully clear of
+        // the floating pill nav (nav ~92dp + 24dp clearance).
+        contentPadding = PaddingValues(top = 8.dp, bottom = 120.dp),
+    ) {
+        // 1. Stats pill (same as Home / Progress).
+        item {
+            DuoStatsBar(overallPct, todayDue, dailyGoal, xp, streak)
         }
-        Spacer(Modifier.height(12.dp))
-        SearchBar(
-            state = searchBarState,
-            inputField = inputField,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        // 2. Big bold title, right-aligned.
+        item {
             Text(
-                if (query.isBlank()) "${faDigits(list.size)} واژه"
-                else "${faDigits(list.size)} نتیجه در این گروه",
+                title,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Black,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        // 3. Search pill: full-width, radius 28dp, dark glass, thin
+        // white border, magnifier OUTLINE icon on the right.
+        item {
+            Box(
+                modifier = Modifier.fillMaxWidth().height(56.dp)
+                    .shadow(16.dp, RoundedCornerShape(28.dp), spotColor = Color.Black.copy(alpha = 0.55f))
+                    .background(GlassFillBrush, RoundedCornerShape(28.dp))
+                    .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), RoundedCornerShape(28.dp))
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Outlined.Search,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.70f),
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (query.isEmpty()) {
+                            Text(
+                                "جست‌وجو: واژه یا معنی…",
+                                color = Color.White.copy(alpha = 0.50f),
+                                fontSize = 15.sp,
+                            )
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontFamily = PersianFont,
+                            ),
+                            cursorBrush = SolidColor(Color.White),
+                        )
+                    }
+                    if (query.isNotEmpty()) {
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier.size(28.dp).pressScale(pressedScale = 0.94f) { query = "" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Outlined.Close,
+                                contentDescription = "پاک کن",
+                                tint = Color.White.copy(alpha = 0.70f),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // 4. Filter chips (horizontally scrollable): «همه» + «درس N».
+        item {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LessonFilterChip("همه", selectedGroupId == null) { selectedGroupId = null }
+                sectionGroups.forEachIndexed { index, g ->
+                    LessonFilterChip("درس ${index + 1}", selectedGroupId == g.id) { selectedGroupId = g.id }
+                }
+            }
+        }
+        // 5. Count line, right-aligned, muted, Latin digits.
+        item {
+            Text(
+                if (query.isBlank()) "${list.size} لغت"
+                else "${list.size} نتیجه",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
+                modifier = Modifier.fillMaxWidth(),
             )
-            if (query.isNotEmpty()) {
-                TextButton(onClick = { textFieldState.setTextAndPlaceCursorAtEnd("") }) { Text("پاک کن") }
-            }
         }
-        Spacer(Modifier.height(4.dp))
+        // 6. Random-practice button: 15 random words from the current list.
+        item {
+            GlassWideButton(
+                text = "تمرین تصادفی 15 لغت",
+                icon = Icons.Outlined.Shuffle,
+                onClick = {
+                    val items = list.shuffled().take(15)
+                    if (items.isNotEmpty()) onRandomPractice(items)
+                },
+            )
+        }
+        // 7. Word cards.
         if (list.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("نتیجه‌ای در این گروه پیدا نشد.", fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "جست‌وجو فقط داخل همین گروه است.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 13.sp,
-                    )
+            item {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("نتیجه‌ای پیدا نشد.", fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "جست‌وجو فقط داخل همین بخش است.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 13.sp,
+                        )
+                    }
                 }
             }
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(list, key = { it.id }) { w ->
-                WordRow(w, speak) { selected = w }
-            }
-        }
-    }
-    ExpandedFullScreenSearchBar(state = searchBarState, inputField = inputField) {
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        ) {
-            items(list, key = { it.id }) { w ->
-                WordRow(w, speak) {
-                    selected = w
-                    scope.launch { searchBarState.animateToCollapsed() }
-                }
-            }
+        items(list, key = { it.id }) { w ->
+            val lessonNo = sectionGroups.indexOfFirst { it.id == w.group }
+                .let { if (it >= 0) it + 1 else 1 }
+            WordCard(
+                w = w,
+                lessonNo = lessonNo,
+                learned = learnedIds.contains(w.id),
+                speak = speak,
+                onToggleLearned = { onToggleLearned(w, learnedIds.contains(w.id)) },
+            ) { selected = w }
         }
     }
     selected?.let { w ->
@@ -2401,35 +2834,118 @@ private fun WordsScreen(
     }
 }
 
-/** One word row: glass card + M3 ListItem (headline = German word with
- * article colour, supporting = Persian meaning, trailing = speak). */
+/** One PWA word card: dark glass, radius 28dp. German word big bold
+ * (LTR, right-aligned like the PWA), Persian meaning, muted meta
+ * «extra · درس N», example + translation below; top-left two 44dp round
+ * glass buttons — speaker (TTS) and check (mark learned). */
 @Composable
-private fun WordRow(w: WordInfo, speak: (String) -> Unit, onSelect: () -> Unit) {
+private fun WordCard(
+    w: WordInfo,
+    lessonNo: Int,
+    learned: Boolean,
+    speak: (String) -> Unit,
+    onToggleLearned: () -> Unit,
+    onSelect: () -> Unit,
+) {
+    val extra = extraDisplay(w)
+    val meta = if (extra.isNotEmpty()) "$extra · درس $lessonNo" else "درس $lessonNo"
     GlassCard(
         modifier = Modifier.fillMaxWidth().pressScale { onSelect() },
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(28.dp),
         border = glassBorder(),
     ) {
-        ListItem(
-            headlineContent = {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        ArticleText(
+                            w.word,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Black,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(w.meaning, fontSize = 17.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        meta,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RoundGlassButton(Icons.Outlined.VolumeUp) { speak(w.speech) }
+                    RoundGlassButton(
+                        Icons.Outlined.Check,
+                        iconTint = if (learned) accentSolid() else Color.White,
+                    ) { onToggleLearned() }
+                }
+            }
+            if (w.beispiel.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    ArticleText(
-                        w.word,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
+                    Text(
+                        w.beispiel,
+                        fontSize = 15.sp,
+                        textAlign = TextAlign.End,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-            },
-            supportingContent = {
-                Text(w.meaning, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-            },
-            trailingContent = {
-                IconButton(onClick = { speak(w.speech) }) {
-                    Icon(Icons.Filled.VolumeUp, contentDescription = "تلفظ")
-                }
-            },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            }
+            if (w.tarjomeh.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    w.tarjomeh,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp,
+                )
+            }
+        }
+    }
+}
+
+/** 44dp round glass button (PWA word-card speaker/check): dark glass,
+ * thin white border, white outline icon (accent tint when active). */
+@Composable
+private fun RoundGlassButton(icon: ImageVector, iconTint: Color = Color.White, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier.size(44.dp)
+            .shadow(8.dp, CircleShape, spotColor = Color.Black.copy(alpha = 0.5f))
+            .background(GlassFillBrush, CircleShape)
+            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), CircleShape)
+            .pressScale(pressedScale = 0.94f) { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** PWA filter chip: pill radius 999dp, dark glass; selected = accent
+ * fill with white bold text. */
+@Composable
+private fun LessonFilterChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .shadow(if (selected) 8.dp else 0.dp, RoundedCornerShape(999.dp), spotColor = Color.Black.copy(alpha = 0.5f))
+            .background(if (selected) accentBrush() else GlassFillBrush, RoundedCornerShape(999.dp))
+            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), RoundedCornerShape(999.dp))
+            .pressScale(pressedScale = 0.94f) { onClick() }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            color = Color.White,
+            fontSize = 15.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
         )
     }
 }
@@ -2587,7 +3103,7 @@ private fun Flashcard(w: WordInfo, level: String, flipped: Boolean, speak: (Stri
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                Icons.Filled.VolumeUp,
+                                Icons.Outlined.VolumeUp,
                                 contentDescription = "تلفظ",
                                 modifier = Modifier.size(21.dp),
                                 tint = accentSolid(),
@@ -2673,14 +3189,14 @@ private fun CardsScreen(
                 brush = DunnoGradient,
                 onClick = { onGrade(w, false); index++; flipped = false },
                 modifier = Modifier.weight(1f).height(52.dp),
-                icon = Icons.Filled.Close,
+                icon = Icons.Outlined.Close,
             )
             GradientButton(
                 text = "بلدم",
                 brush = accentBrush(),
                 onClick = { onGrade(w, true); index++; flipped = false },
                 modifier = Modifier.weight(1f).height(52.dp),
-                icon = Icons.Filled.Check,
+                icon = Icons.Outlined.Check,
             )
         }
     }
@@ -2848,14 +3364,14 @@ private fun ReviewScreen(
                 brush = DunnoGradient,
                 onClick = { onGrade(sec, w, false); index++; flipped = false },
                 modifier = Modifier.weight(1f).height(52.dp),
-                icon = Icons.Filled.Close,
+                icon = Icons.Outlined.Close,
             )
             GradientButton(
                 text = "بلدم",
                 brush = accentBrush(),
                 onClick = { onGrade(sec, w, true); index++; flipped = false },
                 modifier = Modifier.weight(1f).height(52.dp),
-                icon = Icons.Filled.Check,
+                icon = Icons.Outlined.Check,
             )
         }
     }
