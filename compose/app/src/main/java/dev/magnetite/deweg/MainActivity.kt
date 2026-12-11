@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -141,6 +142,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -153,6 +155,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -362,6 +365,7 @@ private fun GlassCard(
 ) {
     Box(
         modifier = modifier
+            .shadow(16.dp, shape, spotColor = Color.Black.copy(alpha = 0.55f))
             .background(containerColor, shape)
             .border(border, shape)
             .clip(shape),
@@ -962,6 +966,7 @@ private fun App() {
 private fun DuoStatsBar(overallPct: Int, todayDue: Int, dailyGoal: Int, xp: Int, streak: Int) {
     Row(
         modifier = Modifier.fillMaxWidth().height(56.dp)
+            .shadow(18.dp, RoundedCornerShape(Tokens.RadiusNav), spotColor = Color.Black.copy(alpha = 0.55f))
             .background(charcoalGlass(), RoundedCornerShape(Tokens.RadiusNav))
             .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), RoundedCornerShape(Tokens.RadiusNav))
             .padding(horizontal = 20.dp),
@@ -1072,7 +1077,7 @@ private fun SettingsSheet(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("۵", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("5", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("50", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(16.dp))
@@ -1136,6 +1141,7 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(72.dp)
+                .shadow(18.dp, RoundedCornerShape(Tokens.RadiusNav), spotColor = Color.Black.copy(alpha = 0.55f))
                 .background(charcoalGlass(), RoundedCornerShape(Tokens.RadiusNav))
                 .border(
                     BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
@@ -1154,7 +1160,9 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
                         .pressScale(enabled = enabled) { onTab(t.screen) }
                         .alpha(if (enabled) 1f else 0.45f)
                         .then(
-                            if (selected) Modifier.background(accentBrush(), RoundedCornerShape(Tokens.RadiusTile))
+                            if (selected) Modifier
+                                .shadow(8.dp, RoundedCornerShape(Tokens.RadiusTile), spotColor = Color.Black.copy(alpha = 0.5f))
+                                .background(accentBrush(), RoundedCornerShape(Tokens.RadiusTile))
                             else Modifier.background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(Tokens.RadiusTile)),
                         )
                         .border(
@@ -1325,13 +1333,16 @@ private fun LessonCard(
                 }
                 Spacer(Modifier.width(12.dp))
                 Box(modifier = Modifier.size(82.dp), contentAlignment = Alignment.Center) {
+                    // PWA .node-plate: inset 2px -> 78dp plate, rotate 24 deg,
+                    // translate (+9,-9)dp, peeking out top-right.
                     Box(
-                        modifier = Modifier.size(82.dp).offset(x = 9.dp, y = (-9).dp)
+                        modifier = Modifier.size(78.dp).offset(x = 9.dp, y = (-9).dp)
                             .rotate(24f)
                             .background(plateBrush, RoundedCornerShape(Tokens.RadiusNode)),
                     )
                     Box(
                         modifier = Modifier.size(82.dp)
+                            .shadow(16.dp, RoundedCornerShape(Tokens.RadiusNode), spotColor = Color.Black.copy(alpha = 0.55f))
                             .background(NodeFaceBrush, RoundedCornerShape(Tokens.RadiusNode))
                             .border(
                                 BorderStroke(1.dp, Color.White.copy(alpha = 0.38f)),
@@ -1351,7 +1362,7 @@ private fun LessonCard(
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${(pct * 100).roundToInt()}٪",
+                    "${(pct * 100).roundToInt()}%",
                     fontFamily = LatinFont,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Black,
@@ -1391,72 +1402,80 @@ private fun PathNode(
     onClick: () -> Unit,
 ) {
     val nodeShape = RoundedCornerShape(Tokens.RadiusNode)
+    // Layout (no overlap by construction): pill row (current only) with a
+    // 8dp gap (PWA .start-pill margin-bottom 8px), then the 82dp node,
+    // then an 8dp gap (PWA .node-label margin-top 8px), then the label
+    // fully below the node + rotated plate. The pill draws above the plate
+    // (zIndex) so the plate can never clip it. Non-current nodes get a
+    // matching 32dp top spacer so the zigzag rhythm stays aligned.
     Column(
-        modifier = Modifier.fillMaxWidth().height(140.dp),
+        modifier = Modifier.fillMaxWidth().height(146.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (state == 1) {
+            Box(
+                modifier = Modifier.offset(x = offsetDp.dp).zIndex(2f)
+                    .background(charcoalGlass(0.92f), RoundedCornerShape(999.dp))
+                    .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    "شروع کن",
+                    color = Color.White,
+                    fontSize = 13.sp, fontWeight = FontWeight.Black,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        } else {
+            Spacer(Modifier.height(32.dp))
+        }
         Box(
-            modifier = Modifier.offset(x = offsetDp.dp).width(104.dp).height(104.dp),
-            contentAlignment = Alignment.TopCenter,
+            modifier = Modifier.offset(x = offsetDp.dp).size(82.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            if (state == 1) {
-                Box(
-                    modifier = Modifier
-                        .background(charcoalGlass(0.92f), RoundedCornerShape(999.dp))
-                        .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 10.dp, vertical = 3.dp),
-                ) {
-                    Text(
-                        "شروع کن",
-                        color = Color.White,
-                        fontSize = 12.sp, fontWeight = FontWeight.Black,
+            // Offset rotated plate behind the glass tile.
+            // PWA .node-plate: inset 2px -> 78dp plate, rotate 24 deg,
+            // translate (+9,-9)dp, peeking out top-right.
+            Box(
+                modifier = Modifier.size(78.dp).offset(x = 9.dp, y = (-9).dp)
+                    .rotate(24f)
+                    .alpha(if (state == 2) 0.82f else 1f)
+                    .background(plateBrush, nodeShape),
+            )
+            Box(
+                modifier = Modifier.size(82.dp)
+                    .shadow(16.dp, nodeShape, spotColor = Color.Black.copy(alpha = 0.55f))
+                    .background(NodeFaceBrush, nodeShape)
+                    .border(
+                        BorderStroke(1.dp, Color.White.copy(alpha = 0.38f)),
+                        nodeShape,
+                    )
+                    .pressScale { onClick() },
+                contentAlignment = Alignment.Center,
+            ) {
+                when (state) {
+                    0 -> Icon(
+                        Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(34.dp),
+                    )
+                    1 -> Icon(
+                        Icons.Filled.Star,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(34.dp),
+                    )
+                    else -> Icon(
+                        Icons.Filled.Lock,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp),
                     )
                 }
             }
-            Box(
-                modifier = Modifier.offset(y = if (state == 1) 26.dp else 30.dp).size(82.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                // Offset rotated plate behind the glass tile.
-                Box(
-                    modifier = Modifier.size(82.dp).offset(x = 9.dp, y = (-9).dp)
-                        .rotate(24f)
-                        .alpha(if (state == 2) 0.82f else 1f)
-                        .background(plateBrush, nodeShape),
-                )
-                Box(
-                    modifier = Modifier.size(82.dp)
-                        .background(NodeFaceBrush, nodeShape)
-                        .border(
-                            BorderStroke(1.dp, Color.White.copy(alpha = 0.38f)),
-                            nodeShape,
-                        )
-                        .pressScale { onClick() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    when (state) {
-                        0 -> Icon(
-                            Icons.Filled.Check,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(34.dp),
-                        )
-                        1 -> Icon(
-                            Icons.Filled.Star,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(34.dp),
-                        )
-                        else -> Icon(
-                            Icons.Filled.Lock,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(30.dp),
-                        )
-                    }
-                }
-            }
         }
+        Spacer(Modifier.height(8.dp))
         Text(
             "${group.mastered}/${group.wordCount}",
             fontFamily = LatinFont,
@@ -1497,6 +1516,9 @@ private fun HomeScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
+        // Bottom clearance so the last path item scrolls fully clear of
+        // the floating pill nav (nav ~92dp + 24dp clearance).
+        contentPadding = PaddingValues(bottom = 120.dp),
     ) {
         if (heroSec != null && currentGroup != null) {
             item {
@@ -1727,6 +1749,9 @@ private fun LearnScreen(list: List<SectionInfo>, repo: String, onSwitchRepo: (St
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
+        // Bottom clearance so the last card scrolls fully clear of
+        // the floating pill nav (nav ~92dp + 24dp clearance).
+        contentPadding = PaddingValues(bottom = 120.dp),
     ) {
         item {
             Text("یادگیری", fontSize = 22.sp, fontWeight = FontWeight.Black)
@@ -1846,6 +1871,9 @@ private fun ProgressScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
+        // Bottom clearance so the last card scrolls fully clear of
+        // the floating pill nav (nav ~92dp + 24dp clearance).
+        contentPadding = PaddingValues(bottom = 120.dp),
     ) {
         item {
             Text("پیشرفت", fontSize = 22.sp, fontWeight = FontWeight.Black)
@@ -1876,7 +1904,12 @@ private fun ProgressScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text("رنگ تم", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // 7 fixed 44dp circles; horizontally scrollable so
+                    // none is ever squeezed — all stay perfect circles.
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                         PlatePalette.forEach { plate ->
                             val selected = plate.id == themeId
                             Box(
@@ -1937,7 +1970,7 @@ private fun ProgressScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("۵", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("5", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("50", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
