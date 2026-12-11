@@ -411,6 +411,7 @@ private fun GlassBackdrop() {
  * The old custom gradient bar is gone; the wave keeps the teal accent
  * and the glass track colour. No animation is built in — pass an
  * already-animated progress value. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun GradientProgressBar(progress: Float, modifier: Modifier = Modifier) {
     val animated by animateFloatAsState(
@@ -598,7 +599,7 @@ private fun rememberTts(): (String) -> Unit {
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun App() {
     val context = LocalContext.current
@@ -1069,6 +1070,7 @@ private fun PracticeFabMenu(
  * daily-goal Slider with SliderState (the non-deprecated 1.5.0 form,
  * discrete 5-word steps, live value label as the bubble equivalent)
  * and the auto-speak Switch with a check thumb when on. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SettingsSheet(
     dailyGoal: Int,
@@ -1079,7 +1081,7 @@ private fun SettingsSheet(
 ) {
     val sliderState = rememberSliderState(
         value = dailyGoal.toFloat(),
-        valueRange = 5f..50f,
+        trackRange = 5f..50f,
         steps = 8,
     )
     Column(
@@ -1833,6 +1835,7 @@ private fun PracticeScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ProgressScreen(
     list: List<SectionInfo>,
@@ -1845,7 +1848,7 @@ private fun ProgressScreen(
     // Daily-goal Slider with SliderState (non-deprecated 1.5.0 form).
     val sliderState = rememberSliderState(
         value = dailyGoal.toFloat(),
-        valueRange = 5f..50f,
+        trackRange = 5f..50f,
         steps = 8,
     )
     LazyColumn(
