@@ -49,6 +49,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Star
@@ -67,6 +70,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -82,6 +86,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -98,6 +103,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontFeatureSettings
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -142,12 +150,27 @@ private object Tokens {
     val Purple = Color(0xFF7C5CFF)
     val PurpleDeep = Color(0xFF4F46E5)
     val PurpleEdge = Color(0xFF3730A3)
-    val RadiusCard = 20.dp
-    val RadiusButton = 15.dp
-    val RadiusNav = 22.dp
+    val RadiusCard = 6.dp
+    val RadiusButton = 6.dp
+    val RadiusNav = 6.dp
+    val RadiusTile = 16.dp
+    val RadiusNode = 22.dp
     val Space = 16.dp
     val MotionMs = 200
 }
+
+/** Bundled fonts (official releases): Vazirmatn for Persian, Inter for
+ * Latin/German. Inter renders Latin digits tabular (tnum) at the same
+ * visual size as Persian text; Persian digits elsewhere stay faDigits. */
+private val PersianFont = FontFamily(
+    Font(R.font.vazirmatn_regular, FontWeight.Normal),
+    Font(R.font.vazirmatn_bold, FontWeight.Bold),
+)
+private val LatinFont = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_bold, FontWeight.Bold),
+)
+private val TabularNumbers = FontFeatureSettings("tnum")
 
 private val DarkColors = darkColorScheme(
     primary = Tokens.Emerald,
@@ -221,7 +244,7 @@ private fun glassBorder(): BorderStroke {
 @Composable
 private fun GlassCard(
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(20.dp),
+    shape: RoundedCornerShape = RoundedCornerShape(6.dp),
     containerColor: Color = glassSurface(),
     border: BorderStroke = glassBorder(),
     content: @Composable () -> Unit,
@@ -387,6 +410,7 @@ private fun ArticleText(
     }
     Text(
         annotated,
+        fontFamily = LatinFont,
         fontSize = fontSize,
         fontWeight = fontWeight,
         modifier = modifier,
@@ -447,7 +471,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             // Always the dark PWA palette (see DarkColors above).
-            MaterialTheme(colorScheme = DarkColors) {
+            MaterialTheme(colorScheme = DarkColors, typography = Typography(defaultFontFamily = PersianFont)) {
                 CompositionLocalProvider(
                     LocalLayoutDirection provides LayoutDirection.Rtl,
                     LocalRippleConfiguration provides null,
@@ -686,23 +710,38 @@ private fun App() {
     }
 }
 
-/** Duolingo-style stats bar: level, real streak, XP from mastered words, due count. */
+/** Stats bar: Material icons (no emoji), Latin tabular numbers in Inter
+ * at the same size as Persian text. */
 @Composable
 private fun DuoStatsBar(level: String, streak: Int, xp: Int, due: Int) {
     Row(
         modifier = Modifier.fillMaxWidth().height(52.dp)
-            .background(glassSurface(0.10f), RoundedCornerShape(18.dp))
-            .border(glassBorder(), RoundedCornerShape(18.dp))
+            .background(glassSurface(0.10f), RoundedCornerShape(6.dp))
+            .border(glassBorder(), RoundedCornerShape(6.dp))
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Text("🇩🇪 $level", fontSize = 16.sp, fontWeight = FontWeight.Black)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Language, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(level, fontFamily = LatinFont, fontFeatureSettings = TabularNumbers, fontSize = 16.sp, fontWeight = FontWeight.Black)
         }
-        Text("🔥 ${faDigits(streak)}", fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color(0xFFFF9600))
-        Text("⭐ ${faDigits(xp)}", fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color(0xFFE2B478))
-        Text("❤️ ${faDigits(due)}", fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color(0xFFFF6B6B))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Whatshot, contentDescription = null, tint = Color(0xFFFF9600), modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(streak.toString(), fontFamily = LatinFont, fontFeatureSettings = TabularNumbers, fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color(0xFFFF9600))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFFE2B478), modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(xp.toString(), fontFamily = LatinFont, fontFeatureSettings = TabularNumbers, fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color(0xFFE2B478))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Favorite, contentDescription = null, tint = Color(0xFFFF6B6B), modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(due.toString(), fontFamily = LatinFont, fontFeatureSettings = TabularNumbers, fontSize = 16.sp, fontWeight = FontWeight.Black, color = Color(0xFFFF6B6B))
+        }
     }
 }
 
@@ -711,7 +750,7 @@ private fun DuoStatsBar(level: String, streak: Int, xp: Int, due: Int) {
 private fun TopBar(title: String, subtitle: String, due: Int, showBack: Boolean, onBack: () -> Unit) {
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(6.dp),
         containerColor = glassSurface(0.12f),
         border = glassBorder(),
     ) {
@@ -735,7 +774,7 @@ private fun TopBar(title: String, subtitle: String, due: Int, showBack: Boolean,
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("DE", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                Text("DE", color = Color.White, fontFamily = LatinFont, fontSize = 19.sp, fontWeight = FontWeight.Black)
             }
             Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
                 Text(title, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
@@ -748,7 +787,11 @@ private fun TopBar(title: String, subtitle: String, due: Int, showBack: Boolean,
                         .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)), RoundedCornerShape(999.dp))
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    Text("🔥 ${faDigits(due)}", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Whatshot, contentDescription = null, tint = Color(0xFFFF9600), modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(due.toString(), fontFamily = LatinFont, fontFeatureSettings = TabularNumbers, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                    }
                 }
             }
         }
@@ -761,6 +804,12 @@ private data class NavTab(val screen: Screen, val icon: ImageVector, val label: 
  * Floating bottom nav (PWA spec): 999dp pill, max 608dp, sliding 20%-wide
  * teal-blue pill that moves .55s from the PHYSICAL RIGHT in RTL (tab 0
  * خانه at right). No backdrop blur; translucent fills only.
+ */
+@Composable
+/**
+ * Floating bottom nav: five 56dp squircle glass tiles, spaced evenly with
+ * real gaps (Arrangement.SpaceEvenly), labels under the icons. Selected
+ * tab is an emerald-gradient tile; no sliding pill, no crowding.
  */
 @Composable
 private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
@@ -778,27 +827,11 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
         is Screen.Review -> 3
         else -> 4
     }
-    val density = LocalDensity.current
-    val animatedIndex by animateFloatAsState(
-        targetValue = index.toFloat(),
-        animationSpec = tween(250, easing = CubicBezierEasing(0.34f, 1.45f, 0.5f, 1f)),
-        label = "navPill",
-    )
-    BoxWithConstraints(
+    Box(
         modifier = Modifier.widthIn(max = 608.dp).fillMaxWidth().padding(horizontal = 12.dp),
     ) {
-        // Explicit tab width: maxWidth already excludes the outer 12dp
-        // horizontal padding; only the inner 7dp x2 padding remains. The pill is placed
-        // in forced LTR below (tabs reversed, خانه rightmost) because
-        // Modifier.offset is mirrored in RTL — the old negative offset
-        // moved the pill RIGHT off the bar edge (v3.5.0 screenshot).
-        val tabWidthPx = with(density) { (maxWidth - 14.dp).toPx() / 5f }
-        val pillOffsetPx = (4f - animatedIndex) * tabWidthPx
-        // Explicit height: the indicator's fillMaxHeight() must never be
-        // measured against the Scaffold bottomBar's full-screen height
-        // (that stretched the pill over the whole screen in v3.4.0).
-        Box(
-            modifier = Modifier.fillMaxWidth().height(76.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth().height(92.dp)
                 .background(
                     Brush.verticalGradient(
                         listOf(
@@ -807,7 +840,7 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
                             Color.White.copy(alpha = 0.03f),
                         ),
                     ),
-                    RoundedCornerShape(999.dp),
+                    RoundedCornerShape(Tokens.RadiusNav),
                 )
                 .border(
                     BorderStroke(
@@ -820,179 +853,54 @@ private fun FloatingNav(tab: Screen, totalDue: Int, onTab: (Screen) -> Unit) {
                             ),
                         ),
                     ),
-                    RoundedCornerShape(999.dp),
+                    RoundedCornerShape(Tokens.RadiusNav),
                 )
-                .padding(7.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Box(modifier = Modifier.fillMaxWidth().height(62.dp)) {
-                Box(
-                    modifier = Modifier.width(with(density) { tabWidthPx.toDp() }).height(62.dp)
-                        .align(Alignment.CenterStart)
-                        .offset { IntOffset(pillOffsetPx.roundToInt(), 0) }
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Tokens.Emerald, Tokens.EmeraldDeep),
-                            ),
-                            RoundedCornerShape(999.dp),
-                        )
-                        .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)), RoundedCornerShape(999.dp)),
-                )
-                Row(modifier = Modifier.fillMaxWidth().selectableGroup()) {
-                    tabs.asReversed().forEach { t ->
-                        val i = tabs.indexOf(t)
-                        val selected = i == index
-                        val enabled = t.screen !is Screen.Review || totalDue > 0
-                        Column(
-                            modifier = Modifier.weight(1f)
-                                .selectable(selected = selected, enabled = enabled, role = Role.Tab) { onTab(t.screen) }
-                                .pressScale(enabled = enabled) { onTab(t.screen) }
-                                .padding(vertical = 8.dp, horizontal = 2.dp)
-                                .alpha(if (enabled) 1f else 0.45f),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Icon(
-                                t.icon,
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp).graphicsLayer {
-                                    if (selected) {
-                                        translationY = -2.dp.toPx()
-                                        scaleX = 1.14f
-                                        scaleY = 1.14f
-                                    }
-                                },
-                                tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                t.label,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-            }
-        }
-    }
-}
-
-/** Repository switcher: shown on Home and in Learn. */
-@Composable
-private fun RepoSwitcher(repo: String, totalWords: Int, onSwitch: (String) -> Unit) {
-    Column {
-        Text("مخزن واژه‌ها", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            RepoChip(
-                title = "مخزن فعلی",
-                sub = if (repo == REPO_CURRENT) "${faDigits(totalWords)} واژه" else "A1 تا B2",
-                selected = repo == REPO_CURRENT,
-                onClick = { onSwitch(REPO_CURRENT) },
-                modifier = Modifier.weight(1f),
-            )
-            RepoChip(
-                title = "Starten wir!",
-                sub = if (repo == REPO_STARTEN_WIR) "${faDigits(totalWords)} واژه · لکسیون" else "A1–B1 لکسیون + B2 Goethe",
-                selected = repo == REPO_STARTEN_WIR,
-                onClick = { onSwitch(REPO_STARTEN_WIR) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-        if (repo == REPO_STARTEN_WIR) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "سطح B2 از مخزن فعلی است؛ Starten wir! جلد B2 ندارد.",
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun RepoChip(title: String, sub: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .background(
-                if (selected) PrimaryGradient else Brush.linearGradient(
-                    listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.06f)),
-                ),
-                RoundedCornerShape(22.dp),
-            )
-            .border(
-                BorderStroke(1.dp, Color.White.copy(alpha = if (selected) 0.25f else 0.14f)),
-                RoundedCornerShape(22.dp),
-            )
-            .pressScale { onClick() }
-            .padding(horizontal = 17.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Text(sub, fontSize = 12.sp, color = Color.White.copy(alpha = 0.8f))
-        }
-    }
-}
-
-@Composable
-private fun SectionCard(sec: SectionInfo, onClick: () -> Unit) {
-    GlassCard(
-        modifier = Modifier.fillMaxWidth().pressScale { onClick() },
-        shape = RoundedCornerShape(26.dp),
-        containerColor = glassSurface(),
-        border = glassBorder(),
-    ) {
-        Column(modifier = Modifier.padding(19.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Per-level tag (PWA spec): LTR, 900/21sp, per-level gradient.
-                Box(
-                    modifier = Modifier.background(levelTagBrush(sec.key), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 14.dp, vertical = 5.dp),
+            tabs.forEachIndexed { i, t ->
+                val selected = i == index
+                val enabled = t.screen !is Screen.Review || totalDue > 0
+                Column(
+                    modifier = Modifier
+                        .selectable(selected = selected, enabled = enabled, role = Role.Tab) { onTab(t.screen) }
+                        .pressScale(enabled = enabled) { onTab(t.screen) }
+                        .alpha(if (enabled) 1f else 0.45f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Text(
-                            sec.key.uppercase(),
-                            color = Color.White,
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.Black,
+                    Box(
+                        modifier = Modifier.size(56.dp)
+                            .background(
+                                if (selected) PrimaryGradient
+                                else Color.White.copy(alpha = 0.08f),
+                                RoundedCornerShape(Tokens.RadiusTile),
+                            )
+                            .border(
+                                BorderStroke(1.dp, Color.White.copy(alpha = if (selected) 0.35f else 0.18f)),
+                                RoundedCornerShape(Tokens.RadiusTile),
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            t.icon,
+                            contentDescription = t.label,
+                            modifier = Modifier.size(26.dp),
+                            tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                }
-                if (sec.due > 0u) {
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        "${faDigits(sec.due.toInt())} مرور",
-                        color = AccentTeal,
-                        fontWeight = FontWeight.SemiBold,
+                        t.label,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Text(sec.title, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "${faDigits(sec.wordCount.toInt())} واژه در ${faDigits(sec.groupCount.toInt())} گروه",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(10.dp))
-            GradientProgressBar(
-                if (sec.wordCount > 0u) sec.mastered.toFloat() / sec.wordCount.toFloat() else 0f,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "یادگرفته‌شده: ${faDigits(sec.mastered.toInt())} از ${faDigits(sec.wordCount.toInt())}",
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
-
 
 /**
  * Press feedback without ripple: slight scale-down while pressed, plus a
@@ -1019,7 +927,7 @@ private fun Modifier.pressScale(enabled: Boolean = true, onClick: () -> Unit): M
         }
         .border(
             BorderStroke(1.5.dp, if (focused) AccentTeal else Color.Transparent),
-            RoundedCornerShape(16.dp),
+            RoundedCornerShape(6.dp),
         )
         .clickable(
             enabled = enabled,
@@ -1132,33 +1040,35 @@ private fun PathNode(
     offsetDp: Int,
     onClick: () -> Unit,
 ) {
-    val faceBrush = when (state) {
-        0 -> Brush.linearGradient(listOf(Color(0xFF34D399), Tokens.EmeraldDeep))
-        1 -> Brush.linearGradient(listOf(Tokens.Purple, Tokens.PurpleDeep))
+    // GlassIcons-style squircle (82dp) with an offset, rotated colour
+    // plate behind — completed blue, current indigo, upcoming glass.
+    val plateBrush = when (state) {
+        0 -> Brush.linearGradient(listOf(Color(0xFF3B82F6), Color(0xFF1D4ED8)))
+        1 -> Brush.linearGradient(listOf(Color(0xFF6366F1), Color(0xFF4338CA)))
         else -> Brush.linearGradient(
             listOf(Color.White.copy(alpha = 0.09f), Color.White.copy(alpha = 0.05f)),
         )
     }
-    val edge = when (state) {
-        0 -> Tokens.EmeraldEdge
-        1 -> Tokens.PurpleEdge
-        else -> Color(0xFF0A0F22)
+    val faceBrush = when (state) {
+        0 -> Brush.linearGradient(listOf(Color(0xFF3B82F6), Color(0xFF1D4ED8)))
+        1 -> Brush.linearGradient(listOf(Color(0xFF6366F1), Color(0xFF4338CA)))
+        else -> Brush.linearGradient(
+            listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.08f)),
+        )
     }
+    val nodeShape = RoundedCornerShape(Tokens.RadiusNode)
     Column(
-        modifier = Modifier.fillMaxWidth().height(128.dp),
+        modifier = Modifier.fillMaxWidth().height(140.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            modifier = Modifier.offset(x = offsetDp.dp).width(96.dp).height(92.dp),
+            modifier = Modifier.offset(x = offsetDp.dp).width(104.dp).height(104.dp),
             contentAlignment = Alignment.TopCenter,
         ) {
             if (state == 1) {
                 Box(
-                    modifier = Modifier.offset(y = 0.dp)
-                        .background(
-                            Color.White,
-                            RoundedCornerShape(10.dp),
-                        )
+                    modifier = Modifier
+                        .background(Color.White, RoundedCornerShape(10.dp))
                         .padding(horizontal = 10.dp, vertical = 3.dp),
                 ) {
                     Text(
@@ -1168,21 +1078,22 @@ private fun PathNode(
                     )
                 }
             }
-            val nodeSize = if (state == 1) 82.dp else 74.dp
             Box(
-                modifier = Modifier.offset(y = if (state == 1) 22.dp else 26.dp).size(nodeSize),
-                contentAlignment = Alignment.TopCenter,
+                modifier = Modifier.offset(y = if (state == 1) 26.dp else 30.dp).size(82.dp),
+                contentAlignment = Alignment.Center,
             ) {
+                // Offset rotated plate behind the glass tile.
                 Box(
-                    modifier = Modifier.size(nodeSize).offset(y = 7.dp)
-                        .background(edge, CircleShape),
+                    modifier = Modifier.size(82.dp).offset(x = 9.dp, y = (-6).dp)
+                        .rotate(18f)
+                        .background(plateBrush, nodeShape),
                 )
                 Box(
-                    modifier = Modifier.size(nodeSize)
-                        .background(faceBrush, CircleShape)
+                    modifier = Modifier.size(82.dp)
+                        .background(faceBrush, nodeShape)
                         .border(
                             BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
-                            CircleShape,
+                            nodeShape,
                         )
                         .pressScale { onClick() },
                     contentAlignment = Alignment.Center,
@@ -1305,7 +1216,7 @@ private fun HomeScreen(
                                     ?: return@pressScale
                                 onTopic(sec, group)
                             },
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(6.dp),
                             containerColor = glassSurface(),
                             border = glassBorder(),
                         ) {
@@ -1340,8 +1251,8 @@ private fun GradientButton(
 ) {
     Box(
         modifier = modifier
-            .background(brush, RoundedCornerShape(18.dp))
-            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)), RoundedCornerShape(18.dp))
+            .background(brush, RoundedCornerShape(6.dp))
+            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)), RoundedCornerShape(6.dp))
             .pressScale { onClick() }
             .padding(horizontal = 24.dp, vertical = 13.dp),
         contentAlignment = Alignment.Center,
@@ -1402,7 +1313,7 @@ private fun PracticeScreen(
         items(list, key = { it.key }) { sec ->
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(6.dp),
                 containerColor = glassSurface(),
                 border = glassBorder(),
             ) {
@@ -1463,7 +1374,7 @@ private fun ProgressScreen(list: List<SectionInfo>) {
         items(list, key = { it.key }) { sec ->
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(6.dp),
                 containerColor = glassSurface(),
                 border = glassBorder(),
             ) {
@@ -1504,7 +1415,7 @@ private fun ProgressScreen(list: List<SectionInfo>) {
                 modifier = Modifier.fillMaxWidth().pressScale {
                     uriHandler.openUri("https://github.com/MagnetiteDEV")
                 },
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(6.dp),
                 containerColor = glassSurface(),
                 border = glassBorder(),
             ) {
@@ -1527,7 +1438,7 @@ private fun ProgressScreen(list: List<SectionInfo>) {
 private fun StatCard(value: String, label: String, modifier: Modifier = Modifier) {
     GlassCard(
         modifier = modifier,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(6.dp),
         containerColor = glassSurface(),
         border = glassBorder(),
     ) {
@@ -1551,7 +1462,7 @@ private fun GroupsScreen(section: SectionInfo, storeJson: String, repo: String, 
         items(list, key = { it.id }) { g ->
             GlassCard(
                 modifier = Modifier.fillMaxWidth().pressScale { onGroup(g) },
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(6.dp),
                 containerColor = glassSurface(),
                 border = glassBorder(),
             ) {
@@ -1618,7 +1529,7 @@ private fun WordsScreen(
             placeholder = { Text("جست‌وجوی واژه") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             singleLine = true,
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(6.dp),
         )
         Spacer(Modifier.height(8.dp))
         Row(
@@ -1657,7 +1568,7 @@ private fun WordsScreen(
             items(list, key = { it.id }) { w ->
                 GlassCard(
                     modifier = Modifier.fillMaxWidth().pressScale { selected = w },
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(6.dp),
                     containerColor = glassSurface(),
                     border = glassBorder(),
                 ) {
@@ -1743,7 +1654,7 @@ private fun Flashcard(w: WordInfo, level: String, flipped: Boolean, speak: (Stri
         modifier = Modifier.fillMaxWidth().heightIn(min = 280.dp, max = 364.dp)
             .graphicsLayer { rotationY = rotation; cameraDistance = 1400f / density }
             .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onFlip() },
-        shape = RoundedCornerShape(34.dp),
+        shape = RoundedCornerShape(6.dp),
         containerColor = glassSurface(0.14f),
         border = glassBorder(),
     ) {
@@ -2046,7 +1957,7 @@ private fun QuizScreen(
                         if (ok) score++
                         onAnswer(q.wordId, ok)
                     },
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(6.dp),
                 containerColor = container,
                 border = glassBorder(),
             ) {
