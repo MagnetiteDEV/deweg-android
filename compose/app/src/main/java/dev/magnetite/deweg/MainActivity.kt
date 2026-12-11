@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,13 +45,20 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
@@ -61,17 +69,57 @@ import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.FloatingActionButtonMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SearchBar
+import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.ExpandedFullScreenSearchBar
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleFloatingActionButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.rememberSearchBarState
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -80,7 +128,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -93,6 +143,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -101,6 +152,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
@@ -185,6 +237,38 @@ private val DarkColors = darkColorScheme(
     errorContainer = Color(0xFF7A2E3E),
 )
 
+/** M3 Expressive 8-size shape scale (1.5.0): the three M3E sizes
+ * (largeIncreased / extraLargeIncreased / extraExtraLarge) are new. */
+private val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    largeIncreased = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+    extraLargeIncreased = RoundedCornerShape(32.dp),
+    extraExtraLarge = RoundedCornerShape(48.dp),
+)
+
+/** Type scale with the bundled fonts on every style it touches
+ * (Vazirmatn for Persian; Latin/German text sets LatinFont explicitly).
+ * LocalTextStyle in setContent also provides PersianFont app-wide. */
+private val AppTypography: Typography = run {
+    val base = Typography()
+    base.copy(
+        headlineSmall = base.headlineSmall.copy(fontFamily = PersianFont),
+        titleLarge = base.titleLarge.copy(fontFamily = PersianFont),
+        titleMedium = base.titleMedium.copy(fontFamily = PersianFont),
+        titleSmall = base.titleSmall.copy(fontFamily = PersianFont),
+        bodyLarge = base.bodyLarge.copy(fontFamily = PersianFont),
+        bodyMedium = base.bodyMedium.copy(fontFamily = PersianFont),
+        bodySmall = base.bodySmall.copy(fontFamily = PersianFont),
+        labelLarge = base.labelLarge.copy(fontFamily = PersianFont),
+        labelMedium = base.labelMedium.copy(fontFamily = PersianFont),
+        labelSmall = base.labelSmall.copy(fontFamily = PersianFont),
+    )
+}
+
 private val AccentTeal = Color(0xFF5EEAD4)
 private val AccentBlue = Color(0xFF8FC7FF)
 private val AccentWarm = Color(0xFFE2B478)
@@ -212,6 +296,8 @@ private fun levelTagBrush(key: String): Brush = when (key) {
 // Repository names (must match the native side) and persistence.
 private const val PREFS_NAME = "deweg_prefs"
 private const val KEY_REPO = "repository"
+private const val KEY_DAILY_GOAL = "daily_goal"
+private const val KEY_AUTO_SPEAK = "auto_speak"
 private const val REPO_CURRENT = "current"
 private const val REPO_STARTEN_WIR = "starten-wir"
 private const val PASS_RATIO = 0.8f
@@ -321,7 +407,10 @@ private fun GlassBackdrop() {
     }
 }
 
-/** Progress track (glass-soft, 10dp) with the teal→blue gradient fill. */
+/** Progress: M3 Expressive LinearWavyProgressIndicator (determinate).
+ * The old custom gradient bar is gone; the wave keeps the teal accent
+ * and the glass track colour. No animation is built in — pass an
+ * already-animated progress value. */
 @Composable
 private fun GradientProgressBar(progress: Float, modifier: Modifier = Modifier) {
     val animated by animateFloatAsState(
@@ -329,19 +418,12 @@ private fun GradientProgressBar(progress: Float, modifier: Modifier = Modifier) 
         animationSpec = tween(Tokens.MotionMs),
         label = "bar",
     )
-    Box(
-        modifier = modifier.fillMaxWidth().height(10.dp)
-            .background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(999.dp))
-            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)), RoundedCornerShape(999.dp)),
-    ) {
-        Box(
-            Modifier.fillMaxWidth(animated).height(10.dp)
-                .background(
-                    Brush.horizontalGradient(listOf(Color(0xFF5EEAD4), Color(0xFF34D399))),
-                    RoundedCornerShape(999.dp),
-                ),
-        )
-    }
+    LinearWavyProgressIndicator(
+        progress = { animated },
+        modifier = modifier.fillMaxWidth(),
+        color = AccentTeal,
+        trackColor = Color.White.copy(alpha = 0.06f),
+    )
 }
 
 /**
@@ -470,8 +552,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            // Always the dark PWA palette (see DarkColors above).
-            MaterialTheme(colorScheme = DarkColors) {
+            // Always the dark PWA palette (see DarkColors above), fitted
+            // to MaterialExpressiveTheme — same purple/green tokens,
+            // expressive motion, 8-size shapes, bundled fonts.
+            MaterialExpressiveTheme(
+                colorScheme = DarkColors,
+                shapes = AppShapes,
+                typography = AppTypography,
+                motionScheme = MotionScheme.expressive(),
+            ) {
                 CompositionLocalProvider(
                     LocalLayoutDirection provides LayoutDirection.Rtl,
                     LocalRippleConfiguration provides null,
@@ -509,6 +598,7 @@ private fun rememberTts(): (String) -> Unit {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun App() {
     val context = LocalContext.current
@@ -541,11 +631,17 @@ private fun App() {
     val scope = rememberCoroutineScope()
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     val speak = rememberTts()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    var showSettings by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
 
     // Active vocabulary repository, persisted in SharedPreferences.
     // Default "current" so existing users see no change.
     val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
     var repo by remember { mutableStateOf(prefs.getString(KEY_REPO, REPO_CURRENT) ?: REPO_CURRENT) }
+    var dailyGoal by remember { mutableStateOf(prefs.getInt(KEY_DAILY_GOAL, 20)) }
+    var autoSpeak by remember { mutableStateOf(prefs.getBoolean(KEY_AUTO_SPEAK, false)) }
     // Gate: sections()/groups()/words() read the NATIVE active repository,
     // so the UI must wait until setRepository() has applied the choice.
     var repoReady by remember { mutableStateOf(false) }
@@ -554,12 +650,23 @@ private fun App() {
         repoReady = true
     }
 
-    fun switchRepo(next: String) {
+    fun switchRepo(next: String, showUndo: Boolean = true) {
         if (next == repo) return
+        val prev = repo
         repoReady = false
         prefs.edit().putString(KEY_REPO, next).apply()
         repo = next
         screen = Screen.Home
+        if (showUndo) {
+            scope.launch {
+                val result = snackbarHostState.showSnackbar(
+                    message = "مخزن عوض شد",
+                    actionLabel = "بازگردانی",
+                    duration = SnackbarDuration.Short,
+                )
+                if (result == SnackbarResult.ActionPerformed) switchRepo(prev, showUndo = false)
+            }
+        }
     }
 
     val saveMutex = remember { Mutex() }
@@ -600,12 +707,114 @@ private fun App() {
         GlassBackdrop()
         if (!repoReady) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("در حال بارگذاری…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    // M3 Expressive shape-morphing loading indicator.
+                    LoadingIndicator()
+                    Spacer(Modifier.height(12.dp))
+                    Text("در حال بارگذاری…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             return@Box
         }
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            drawerContent = {
+                ModalDrawerSheet {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            "DEweg",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Black,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                        )
+                        NavigationDrawerItem(
+                            label = { Text("خانه") },
+                            selected = screen is Screen.Home,
+                            onClick = { screen = Screen.Home; scope.launch { drawerState.close() } },
+                            icon = { Icon(Icons.Filled.Home, contentDescription = null) },
+                        )
+                        NavigationDrawerItem(
+                            label = { Text("یادگیری") },
+                            selected = screen is Screen.Learn,
+                            onClick = { screen = Screen.Learn; scope.launch { drawerState.close() } },
+                            icon = { Icon(Icons.Filled.School, contentDescription = null) },
+                        )
+                        NavigationDrawerItem(
+                            label = { Text("تمرین") },
+                            selected = screen is Screen.Practice,
+                            onClick = { screen = Screen.Practice; scope.launch { drawerState.close() } },
+                            icon = { Icon(Icons.Filled.Quiz, contentDescription = null) },
+                        )
+                        NavigationDrawerItem(
+                            label = { Text("مرور") },
+                            selected = screen is Screen.Review,
+                            onClick = { screen = Screen.Review; scope.launch { drawerState.close() } },
+                            icon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                            badge = if (totalDue > 0) {
+                                { Text(totalDue.toString(), fontFamily = LatinFont) }
+                            } else null,
+                        )
+                        NavigationDrawerItem(
+                            label = { Text("پیشرفت") },
+                            selected = screen is Screen.Progress,
+                            onClick = { screen = Screen.Progress; scope.launch { drawerState.close() } },
+                            icon = { Icon(Icons.Filled.BarChart, contentDescription = null) },
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                        NavigationDrawerItem(
+                            label = { Text("پشتیبان‌گیری پیشرفت") },
+                            selected = false,
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                val text = runCatching { storeFile.readText() }.getOrNull().orEmpty()
+                                scope.launch {
+                                    if (text.isNotBlank()) {
+                                        clipboard.setText(AnnotatedString(text))
+                                        snackbarHostState.showSnackbar("پیشرفت در حافظه کپی شد")
+                                    } else {
+                                        snackbarHostState.showSnackbar("هنوز پیشرفتی ذخیره نشده است")
+                                    }
+                                }
+                            },
+                            icon = { Icon(Icons.Filled.Backup, contentDescription = null) },
+                        )
+                        NavigationDrawerItem(
+                            label = { Text("تنظیمات") },
+                            selected = false,
+                            onClick = { scope.launch { drawerState.close() }; showSettings = true },
+                            icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                        )
+                    }
+                }
+            },
+        ) {
         Scaffold(
         containerColor = Color.Transparent,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        floatingActionButton = {
+            if (screen is Screen.Practice) {
+                val fabSection = allSections.firstOrNull { it.mastered < it.wordCount }
+                    ?: allSections.firstOrNull()
+                if (fabSection != null) {
+                    PracticeFabMenu(
+                        onCards = {
+                            screen = Screen.Cards(
+                                "فلش‌کارت ${fabSection.title}", fabSection.key,
+                                words(fabSection.key, ""), Screen.Practice,
+                            )
+                        },
+                        onQuiz = {
+                            screen = Screen.Quiz(
+                                fabSection,
+                                GroupInfo("", "", "همه واژه‌ها", "🎯", 0u, 0u, false),
+                                Screen.Practice,
+                            )
+                        },
+                        onReview = { screen = Screen.Review },
+                    )
+                }
+            }
+        },
         topBar = {
             val (title, subtitle) = when (val s = screen) {
                 Screen.Home -> "DEweg" to "واژه‌آموز آلمانی"
@@ -619,21 +828,61 @@ private fun App() {
                 is Screen.Quiz -> "آزمون" to s.section.title
                 Screen.Review -> "مرور امروز" to "${faDigits(totalDue)} واژه"
             }
-            Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                CenterAlignedTopAppBar(
+                    title = {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                title,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                            Text(
+                                subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    navigationIcon = {
+                        if (screen is Screen.Home) {
+                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                Icon(Icons.Filled.Menu, contentDescription = "منو")
+                            }
+                        } else {
+                            IconButton(onClick = { screen = backOf(screen) }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت")
+                            }
+                        }
+                    },
+                    actions = {
+                        if (totalDue > 0) {
+                            BadgedBox(
+                                badge = { Badge { Text(totalDue.toString(), fontFamily = LatinFont) } },
+                            ) {
+                                Icon(
+                                    Icons.Filled.Whatshot,
+                                    contentDescription = "مرور امروز",
+                                    tint = Color(0xFFFF9600),
+                                )
+                            }
+                        }
+                        FilledTonalIconButton(onClick = { showSettings = true }) {
+                            Icon(Icons.Filled.Settings, contentDescription = "تنظیمات")
+                        }
+                    },
+                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                        containerColor = Color.Transparent,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                )
                 if (screen is Screen.Home) {
+                    Spacer(Modifier.height(8.dp))
                     DuoStatsBar(
                         level = currentLevel,
                         streak = streak,
                         xp = totalMastered * 10,
                         due = totalDue,
-                    )
-                } else {
-                    TopBar(
-                        title = title,
-                        subtitle = subtitle,
-                        due = totalDue,
-                        showBack = true,
-                        onBack = { screen = backOf(screen) },
                     )
                 }
             }
@@ -653,18 +902,25 @@ private fun App() {
             when (val s = screen) {
                 Screen.Home -> HomeScreen(
                     allSections, storeJson, today, repo,
-                    onSwitchRepo = ::switchRepo,
+                    onSwitchRepo = { switchRepo(it) },
                     onSection = { screen = Screen.Groups(it) },
                     onCards = { title, sec, items -> screen = Screen.Cards(title, sec, items, Screen.Home) },
                     onTopic = { sec, group -> screen = Screen.Words(sec, group) },
                 )
-                Screen.Learn -> LearnScreen(allSections, repo, ::switchRepo) { screen = Screen.Groups(it) }
+                Screen.Learn -> LearnScreen(allSections, repo, { switchRepo(it) }) { screen = Screen.Groups(it) }
                 Screen.Practice -> PracticeScreen(
                     allSections, repo,
                     onCards = { title, sec, items -> screen = Screen.Cards(title, sec, items, Screen.Practice) },
                     onQuiz = { sec, group -> screen = Screen.Quiz(sec, group, Screen.Practice) },
                 )
-                Screen.Progress -> ProgressScreen(allSections)
+                Screen.Progress -> ProgressScreen(
+                    allSections,
+                    dailyGoal = dailyGoal,
+                    onGoalChange = {
+                        dailyGoal = it
+                        prefs.edit().putInt(KEY_DAILY_GOAL, it).apply()
+                    },
+                )
                 is Screen.Groups -> GroupsScreen(s.section, storeJson, repo) { screen = Screen.Words(s.section, it) }
                 is Screen.Words -> WordsScreen(
                     s.section, s.group, speak,
@@ -680,6 +936,7 @@ private fun App() {
                 )
                 is Screen.Cards -> CardsScreen(
                     s.items, s.sec, speak,
+                    autoSpeak = autoSpeak,
                     onGrade = { word, correct ->
                         save(grade(storeJson, s.sec, word.id, correct, today))
                     },
@@ -702,11 +959,29 @@ private fun App() {
                         screen = if (next != null) Screen.Words(s.section, next) else Screen.Home
                     },
                 )
-                Screen.Review -> ReviewScreen(storeJson, today, repo, speak) { sec, word, correct ->
+                Screen.Review -> ReviewScreen(storeJson, today, repo, speak, autoSpeak = autoSpeak) { sec, word, correct ->
                     save(grade(storeJson, sec, word.id, correct, today))
                 }
             }
         }
+        }
+        }
+        if (showSettings) {
+            ModalBottomSheet(onDismissRequest = { showSettings = false }) {
+                SettingsSheet(
+                    dailyGoal = dailyGoal,
+                    onGoalChange = {
+                        dailyGoal = it
+                        prefs.edit().putInt(KEY_DAILY_GOAL, it).apply()
+                    },
+                    autoSpeak = autoSpeak,
+                    onAutoSpeakChange = {
+                        autoSpeak = it
+                        prefs.edit().putBoolean(KEY_AUTO_SPEAK, it).apply()
+                    },
+                    onClose = { showSettings = false },
+                )
+            }
         }
     }
 }
@@ -746,56 +1021,126 @@ private fun DuoStatsBar(level: String, streak: Int, xp: Int, due: Int) {
     }
 }
 
-/** Glass top bar (PWA spec): DE avatar, title/subtitle, due pill. */
+/** M3 Expressive FAB menu (Practice screen only — one FAB per screen):
+ * the toggle FAB morphs into a close button and 2–3 labelled actions
+ * rise out of it. Back closes the menu. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun TopBar(title: String, subtitle: String, due: Int, showBack: Boolean, onBack: () -> Unit) {
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(6.dp),
-        containerColor = glassSurface(0.12f),
-        border = glassBorder(),
+private fun PracticeFabMenu(
+    onCards: () -> Unit,
+    onQuiz: () -> Unit,
+    onReview: () -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    BackHandler(expanded) { expanded = false }
+    FloatingActionButtonMenu(
+        expanded = expanded,
+        button = {
+            ToggleFloatingActionButton(
+                checked = expanded,
+                onCheckedChange = { expanded = it },
+            ) {
+                Icon(
+                    if (expanded) Icons.Filled.Close else Icons.Filled.Add,
+                    contentDescription = if (expanded) "بستن منو" else "اقدام‌های تمرین",
+                )
+            }
+        },
     ) {
+        FloatingActionButtonMenuItem(
+            onClick = { expanded = false; onCards() },
+            icon = { Icon(Icons.Filled.Style, contentDescription = null) },
+            text = { Text("فلش‌کارت") },
+        )
+        FloatingActionButtonMenuItem(
+            onClick = { expanded = false; onQuiz() },
+            icon = { Icon(Icons.Filled.Quiz, contentDescription = null) },
+            text = { Text("آزمون") },
+        )
+        FloatingActionButtonMenuItem(
+            onClick = { expanded = false; onReview() },
+            icon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+            text = { Text("مرور امروز") },
+        )
+    }
+}
+
+/** Settings sheet (ModalBottomSheet, opened from the settings gear):
+ * daily-goal Slider with SliderState (the non-deprecated 1.5.0 form,
+ * discrete 5-word steps, live value label as the bubble equivalent)
+ * and the auto-speak Switch with a check thumb when on. */
+@Composable
+private fun SettingsSheet(
+    dailyGoal: Int,
+    onGoalChange: (Int) -> Unit,
+    autoSpeak: Boolean,
+    onAutoSpeakChange: (Boolean) -> Unit,
+    onClose: () -> Unit,
+) {
+    val sliderState = rememberSliderState(
+        value = dailyGoal.toFloat(),
+        valueRange = 5f..50f,
+        steps = 8,
+    )
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
+    ) {
+        Text("تنظیمات", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+        Spacer(Modifier.height(16.dp))
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (showBack) {
-                Box(
-                    modifier = Modifier.size(40.dp).pressScale { onBack() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت")
-                }
-            }
-            Box(
-                modifier = Modifier.size(48.dp)
-                    .background(
-                        Brush.linearGradient(listOf(Color(0xFF2E6EFF), Tokens.EmeraldDeep)),
-                        RoundedCornerShape(16.dp),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("DE", color = Color.White, fontFamily = LatinFont, fontSize = 19.sp, fontWeight = FontWeight.Black)
-            }
-            Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
-                Text(title, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                Text(subtitle, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (due > 0) {
-                Box(
-                    modifier = Modifier
-                        .background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(999.dp))
-                        .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Whatshot, contentDescription = null, tint = Color(0xFFFF9600), modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(due.toString(), fontFamily = LatinFont, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                    }
-                }
-            }
+            Text("هدف روزانه", fontWeight = FontWeight.Bold)
+            Text(
+                "${faDigits(sliderState.value.roundToInt())} واژه در روز",
+                color = AccentTeal,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
+        Slider(
+            state = sliderState,
+            onValueChange = { sliderState.value = it; onGoalChange(it.roundToInt()) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("۵", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("۵۰", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("تلفظ خودکار", fontWeight = FontWeight.Bold)
+                Text(
+                    "با باز شدن هر فلش‌کارت، تلفظ آلمانی پخش می‌شود",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = autoSpeak,
+                onCheckedChange = onAutoSpeakChange,
+                thumbContent = if (autoSpeak) {
+                    {
+                        Icon(
+                            Icons.Filled.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                        )
+                    }
+                } else null,
+            )
+        }
+        Spacer(Modifier.height(20.dp))
+        TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) { Text("بستن") }
     }
 }
 
@@ -1239,26 +1584,48 @@ private fun HomeScreen(
     }
 }
 
+/** Repository switcher: M3 Expressive connected ButtonGroup — two
+ * ToggleButtons in a FlowRow, spaced by ConnectedSpaceBetween, with
+ * connected leading/trailing shapes (outer corners round, inner tight,
+ * checked button becomes a pill). */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RepoSwitcher(repo: String, totalWords: Int, onSwitch: (String) -> Unit) {
     Column {
-        Text("مخزن واژه‌ها", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("مخزن واژه‌ها", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            RepoChip(
-                title = "مخزن فعلی",
-                sub = if (repo == REPO_CURRENT) "${faDigits(totalWords)} واژه" else "A1 تا B2",
-                selected = repo == REPO_CURRENT,
-                onClick = { onSwitch(REPO_CURRENT) },
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        ) {
+            ToggleButton(
+                checked = repo == REPO_CURRENT,
+                onCheckedChange = { if (it) onSwitch(REPO_CURRENT) },
+                shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
                 modifier = Modifier.weight(1f),
-            )
-            RepoChip(
-                title = "Starten wir!",
-                sub = if (repo == REPO_STARTEN_WIR) "${faDigits(totalWords)} واژه · لکسیون" else "A1–B1 لکسیون + B2 Goethe",
-                selected = repo == REPO_STARTEN_WIR,
-                onClick = { onSwitch(REPO_STARTEN_WIR) },
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("مخزن فعلی", fontWeight = FontWeight.Bold)
+                    Text(
+                        if (repo == REPO_CURRENT) "${faDigits(totalWords)} واژه" else "A1 تا B2",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            ToggleButton(
+                checked = repo == REPO_STARTEN_WIR,
+                onCheckedChange = { if (it) onSwitch(REPO_STARTEN_WIR) },
+                shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
                 modifier = Modifier.weight(1f),
-            )
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Starten wir!", fontWeight = FontWeight.Bold)
+                    Text(
+                        if (repo == REPO_STARTEN_WIR) "${faDigits(totalWords)} واژه · لکسیون" else "A1–B1 لکسیون + B2 Goethe",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
         }
         if (repo == REPO_STARTEN_WIR) {
             Spacer(Modifier.height(6.dp))
@@ -1273,11 +1640,17 @@ private fun RepoSwitcher(repo: String, totalWords: Int, onSwitch: (String) -> Un
 
 @Composable
 private fun SectionCard(sec: SectionInfo, onClick: () -> Unit) {
-    GlassCard(
-        modifier = Modifier.fillMaxWidth().pressScale { onClick() },
+    // M3 Expressive ElevatedCard with the glass treatment kept:
+    // translucent container over the static gradient, 1dp elevation.
+    ElevatedCard(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(26.dp),
-        containerColor = glassSurface(),
-        border = glassBorder(),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = glassSurface(),
+            contentColor = Tokens.Text,
+        ),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp),
     ) {
         Column(modifier = Modifier.padding(19.dp)) {
             Row(
@@ -1328,31 +1701,6 @@ private fun SectionCard(sec: SectionInfo, onClick: () -> Unit) {
     }
 }
 
-@Composable
-private fun RepoChip(title: String, sub: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .background(
-                if (selected) PrimaryGradient else Brush.linearGradient(
-                    listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.06f)),
-                ),
-                RoundedCornerShape(22.dp),
-            )
-            .border(
-                BorderStroke(1.dp, Color.White.copy(alpha = if (selected) 0.25f else 0.14f)),
-                RoundedCornerShape(22.dp),
-            )
-            .pressScale { onClick() }
-            .padding(horizontal = 17.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Text(sub, fontSize = 12.sp, color = Color.White.copy(alpha = 0.8f))
-        }
-    }
-}
-
 /** Gradient pill button (PWA spec): white text, 1px stroke, min height 44dp. */
 @Composable
 private fun GradientButton(
@@ -1382,6 +1730,8 @@ private fun GradientButton(
 
 @Composable
 private fun LearnScreen(list: List<SectionInfo>, repo: String, onSwitchRepo: (String) -> Unit, onSection: (SectionInfo) -> Unit) {
+    var levelFilter by remember { mutableStateOf<String?>(null) }
+    val shown = if (levelFilter == null) list else list.filter { it.key == levelFilter }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1396,7 +1746,33 @@ private fun LearnScreen(list: List<SectionInfo>, repo: String, onSwitchRepo: (St
             Spacer(Modifier.height(8.dp))
         }
         item { RepoSwitcher(repo, list.sumOf { it.wordCount.toInt() }, onSwitchRepo) }
-        items(list, key = { it.key }) { sec ->
+        item {
+            // Level filter chips (M3 FilterChip, checkmark when selected).
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(
+                    selected = levelFilter == null,
+                    onClick = { levelFilter = null },
+                    label = { Text("همه") },
+                    leadingIcon = if (levelFilter == null) {
+                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    } else null,
+                )
+                listOf("a1", "a2", "b1", "b2").forEach { key ->
+                    FilterChip(
+                        selected = levelFilter == key,
+                        onClick = { levelFilter = if (levelFilter == key) null else key },
+                        label = { Text(key.uppercase(), fontFamily = LatinFont) },
+                        leadingIcon = if (levelFilter == key) {
+                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                        } else null,
+                    )
+                }
+            }
+        }
+        items(shown, key = { it.key }) { sec ->
             SectionCard(sec) { onSection(sec) }
         }
     }
@@ -1458,10 +1834,20 @@ private fun PracticeScreen(
 }
 
 @Composable
-private fun ProgressScreen(list: List<SectionInfo>) {
+private fun ProgressScreen(
+    list: List<SectionInfo>,
+    dailyGoal: Int,
+    onGoalChange: (Int) -> Unit,
+) {
     val totalWords = list.sumOf { it.wordCount.toInt() }
     val totalMastered = list.sumOf { it.mastered.toInt() }
     val totalDue = list.sumOf { it.due.toInt() }
+    // Daily-goal Slider with SliderState (non-deprecated 1.5.0 form).
+    val sliderState = rememberSliderState(
+        value = dailyGoal.toFloat(),
+        valueRange = 5f..50f,
+        steps = 8,
+    )
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1482,6 +1868,43 @@ private fun ProgressScreen(list: List<SectionInfo>) {
                 StatCard("${faDigits(totalWords)}", "همه واژه‌ها", Modifier.weight(1f))
                 StatCard("${faDigits(totalMastered)}", "یادگرفته‌شده", Modifier.weight(1f))
                 StatCard("${faDigits(totalDue)}", "مرور امروز", Modifier.weight(1f))
+            }
+        }
+        item {
+            // Daily goal: professional Slider, discrete 5-word steps,
+            // live value label as the bubble equivalent.
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(6.dp),
+                containerColor = glassSurface(),
+                border = glassBorder(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("هدف روزانه", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "${faDigits(sliderState.value.roundToInt())} واژه در روز",
+                            color = AccentTeal,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Slider(
+                        state = sliderState,
+                        onValueChange = { sliderState.value = it; onGoalChange(it.roundToInt()) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("۵", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("۵۰", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         }
         items(list, key = { it.key }) { sec ->
@@ -1579,20 +2002,23 @@ private fun GroupsScreen(section: SectionInfo, storeJson: String, repo: String, 
                 containerColor = glassSurface(),
                 border = glassBorder(),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(g.emoji, fontSize = 24.sp)
-                    Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
+                // M3 ListItem: leading emoji, headline + supporting text,
+                // trailing mastered/word count. Container transparent so
+                // the glass treatment shows through.
+                ListItem(
+                    headlineContent = {
                         if (repo == REPO_STARTEN_WIR) {
-                            // «لکسیون ۱: Super!» + Persian lesson title, counts from FFI.
                             Text(groupTitle(g, repo), fontWeight = FontWeight.SemiBold)
+                        } else {
+                            Text(g.fa.ifEmpty { g.de }, fontWeight = FontWeight.SemiBold)
+                        }
+                    },
+                    supportingContent = {
+                        if (repo == REPO_STARTEN_WIR) {
                             if (g.fa.isNotEmpty()) {
                                 Text(g.fa, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                             }
                         } else {
-                            Text(g.fa.ifEmpty { g.de }, fontWeight = FontWeight.SemiBold)
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 Text(
                                     g.de,
@@ -1603,18 +2029,23 @@ private fun GroupsScreen(section: SectionInfo, storeJson: String, repo: String, 
                                 )
                             }
                         }
-                    }
-                    Text(
-                        "${faDigits(g.mastered.toInt())}/${faDigits(g.wordCount.toInt())}",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 13.sp,
-                    )
-                }
+                    },
+                    leadingContent = { Text(g.emoji, fontSize = 24.sp) },
+                    trailingContent = {
+                        Text(
+                            "${faDigits(g.mastered.toInt())}/${faDigits(g.wordCount.toInt())}",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 13.sp,
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WordsScreen(
     section: SectionInfo,
@@ -1623,11 +2054,28 @@ private fun WordsScreen(
     onCards: () -> Unit,
     onQuiz: () -> Unit,
 ) {
-    var query by remember(section.key, group.id) { mutableStateOf("") }
+    val searchBarState = rememberSearchBarState()
+    val textFieldState = rememberTextFieldState()
+    val scope = rememberCoroutineScope()
     var selected by remember(section.key, group.id) { mutableStateOf<WordInfo?>(null) }
+    var query by remember(section.key, group.id) { mutableStateOf("") }
+    LaunchedEffect(textFieldState) {
+        snapshotFlow { textFieldState.text.toString() }.collect { query = it }
+    }
     val list = remember(section.key, group.id, query) {
         if (query.isBlank()) words(section.key, group.id)
         else searchWords(section.key, group.id, query)
+    }
+    // Slot SearchBar (M3E): the same input field drives the collapsed
+    // bar and the full-screen search view.
+    val inputField: @Composable () -> Unit = {
+        SearchBarDefaults.InputField(
+            searchBarState = searchBarState,
+            textFieldState = textFieldState,
+            onSearch = { scope.launch { searchBarState.animateToCollapsed() } },
+            placeholder = { Text("جست‌وجوی واژه") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        )
     }
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1635,14 +2083,10 @@ private fun WordsScreen(
             ChunkyButton(text = "آزمون", onClick = onQuiz, modifier = Modifier.weight(1f), secondary = true)
         }
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
+        SearchBar(
+            state = searchBarState,
+            inputField = inputField,
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("جست‌وجوی واژه") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            singleLine = true,
-            shape = RoundedCornerShape(6.dp),
         )
         Spacer(Modifier.height(8.dp))
         Row(
@@ -1657,7 +2101,7 @@ private fun WordsScreen(
                 fontSize = 13.sp,
             )
             if (query.isNotEmpty()) {
-                TextButton(onClick = { query = "" }) { Text("پاک کن") }
+                TextButton(onClick = { textFieldState.setTextAndPlaceCursorAtEnd("") }) { Text("پاک کن") }
             }
         }
         Spacer(Modifier.height(4.dp))
@@ -1679,41 +2123,26 @@ private fun WordsScreen(
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(list, key = { it.id }) { w ->
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth().pressScale { selected = w },
-                    shape = RoundedCornerShape(6.dp),
-                    containerColor = glassSurface(),
-                    border = glassBorder(),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                ArticleText(
-                                    w.word,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            Text(w.meaning, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-                        }
-                        Box(
-                            modifier = Modifier.size(40.dp).pressScale { speak(w.speech) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Filled.VolumeUp, contentDescription = "تلفظ")
-                        }
-                    }
+                WordRow(w, speak) { selected = w }
+            }
+        }
+    }
+    ExpandedFullScreenSearchBar(state = searchBarState, inputField = inputField) {
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        ) {
+            items(list, key = { it.id }) { w ->
+                WordRow(w, speak) {
+                    selected = w
+                    scope.launch { searchBarState.animateToCollapsed() }
                 }
             }
         }
     }
     selected?.let { w ->
         AlertDialog(
-            containerColor = Color(0xFF14213A),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             onDismissRequest = { selected = null },
             title = {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -1745,6 +2174,40 @@ private fun WordsScreen(
             dismissButton = {
                 TextButton(onClick = { selected = null }) { Text("بستن") }
             },
+        )
+    }
+}
+
+/** One word row: glass card + M3 ListItem (headline = German word with
+ * article colour, supporting = Persian meaning, trailing = speak). */
+@Composable
+private fun WordRow(w: WordInfo, speak: (String) -> Unit, onSelect: () -> Unit) {
+    GlassCard(
+        modifier = Modifier.fillMaxWidth().pressScale { onSelect() },
+        shape = RoundedCornerShape(6.dp),
+        containerColor = glassSurface(),
+        border = glassBorder(),
+    ) {
+        ListItem(
+            headlineContent = {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    ArticleText(
+                        w.word,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            supportingContent = {
+                Text(w.meaning, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+            },
+            trailingContent = {
+                IconButton(onClick = { speak(w.speech) }) {
+                    Icon(Icons.Filled.VolumeUp, contentDescription = "تلفظ")
+                }
+            },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         )
     }
 }
@@ -1938,6 +2401,7 @@ private fun LevelBadge(level: String) {
 @Composable
 private fun CardsScreen(
     items: List<WordInfo>, secKey: String, speak: (String) -> Unit,
+    autoSpeak: Boolean = false,
     onGrade: (WordInfo, Boolean) -> Unit, onQuiz: (() -> Unit)? = null,
 ) {
     val deckKey = "$secKey:${items.size}:${items.firstOrNull()?.id}:${items.lastOrNull()?.id}"
@@ -1964,6 +2428,9 @@ private fun CardsScreen(
         return
     }
     val w = items[index]
+    // Auto-speak (settings): play the German pronunciation whenever a
+    // new card appears.
+    LaunchedEffect(w.id, autoSpeak) { if (autoSpeak) speak(w.speech) }
     Column(
         modifier = Modifier.fillMaxSize().padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -2025,7 +2492,7 @@ private fun QuizScreen(
         Box(modifier = Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    if (passed) "درس کامل شد! 🎉" else "کمی دیگر تمرین کن",
+                    if (passed) "درس کامل شد!" else "کمی دیگر تمرین کن",
                     fontSize = 22.sp, fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.height(8.dp))
@@ -2096,6 +2563,7 @@ private fun ReviewScreen(
     today: Long,
     repo: String,
     speak: (String) -> Unit,
+    autoSpeak: Boolean = false,
     onGrade: (String, WordInfo, Boolean) -> Unit,
 ) {
     // Fixed session queue (v3.7.0): built ONCE per session from the
@@ -2116,7 +2584,7 @@ private fun ReviewScreen(
         Box(modifier = Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    if (due.isEmpty()) "مروری برای امروز نداری." else "مرور امروز تمام شد. 🎉",
+                    if (due.isEmpty()) "مروری برای امروز نداری." else "مرور امروز تمام شد.",
                     fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.height(6.dp))
@@ -2136,6 +2604,9 @@ private fun ReviewScreen(
         return
     }
     val (sec, w) = due[index]
+    // Auto-speak (settings): play the German pronunciation whenever a
+    // new review card appears.
+    LaunchedEffect(w.id, autoSpeak) { if (autoSpeak) speak(w.speech) }
     Column(
         modifier = Modifier.fillMaxSize().padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

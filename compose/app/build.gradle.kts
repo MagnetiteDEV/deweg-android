@@ -1,19 +1,21 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
     namespace = "dev.magnetite.deweg"
-    compileSdk = 34
+    // Compose BOM 2026.11.01 / material3 1.5.0 floor: compileSdk 37.1
+    // (37 + minorApiLevel 1), targetSdk 37, minSdk stays 26.
+    compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "dev.magnetite.deweg"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 30902
-        versionName = "3.9.2"
+        targetSdk = 37
+        versionCode = 40000
+        versionName = "4.0.0"
         ndk { abiFilters += "arm64-v8a" }
     }
 
@@ -37,15 +39,19 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+    // No kotlinOptions / kotlin{} block: under AGP 9 built-in Kotlin the
+    // JVM target defaults to compileOptions.targetCompatibility (17).
     packaging { jniLibs { useLegacyPackaging = false } }
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
     implementation(composeBom)
     implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material3:material3:1.5.0")
+    // material-icons-core is NOT transitive from material3 1.4.0+:
+    // declare it explicitly (extended stays for the full icon set).
+    implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
