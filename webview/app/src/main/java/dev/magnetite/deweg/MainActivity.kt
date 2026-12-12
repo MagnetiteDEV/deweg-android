@@ -10,6 +10,8 @@ import android.content.SharedPreferences
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.speech.tts.TextToSpeech
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -189,25 +191,28 @@ class MainActivity : Activity() {
         }
 
         /**
-         * Fine system haptic feedback (live-glass patch): subtle
-         * CLOCK_TICK / KEYBOARD_TAP instead of a Vibrator waveform.
-         * Gated in JS by the drawer «لرزش» toggle; also respects the
-         * system touch-feedback setting. Bridge signature unchanged.
+         * Gentle iPhone-like haptics (v4.4.1 waveform, restored in
+         * v4.4.3: the system CLOCK_TICK was not felt at all).
+         * Short soft pulses, gated in JS by the drawer «لرزش»
+         * toggle. Bridge signature unchanged.
          */
         @JavascriptInterface
         fun vibrate(kind: String) {
-            runOnUiThread {
-                val view = window.decorView
-                val tick = android.view.HapticFeedbackConstants.CLOCK_TICK
-                when (kind) {
-                    "press", "tick" -> view.performHapticFeedback(tick)
-                    "correct" -> {
-                        view.performHapticFeedback(tick)
-                        view.postDelayed({ view.performHapticFeedback(tick) }, 110)
-                    }
-                    "wrong" -> view.performHapticFeedback(
-                        android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-                }
+            val (timings, amplitudes) = when (kind) {
+                "press" -> longArrayOf(0, 15) to intArrayOf(0, 100)
+                "tick" -> longArrayOf(0, 10) to intArrayOf(0, 80)
+                "correct" -> longArrayOf(0, 12, 55, 12) to intArrayOf(0, 110, 0, 110)
+                "wrong" -> longArrayOf(0, 30) to intArrayOf(0, 130)
+                else -> return
+            }
+            try {
+                @Suppress("DEPRECATION")
+                val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                vibrator?.vibrate(
+                    VibrationEffect.createWaveform(timings, amplitudes, -1)
+                )
+            } catch (e: Exception) {
+                // Haptics must never crash a tap.
             }
         }
 

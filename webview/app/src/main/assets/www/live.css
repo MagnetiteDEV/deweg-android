@@ -1,12 +1,20 @@
 /* live.css: must load AFTER the preview <style> block.
-   "Live glass" patch: living colour fields, colour inside tiles,
-   drifting node planes, frosted matte buttons, springier motion.
+   "Live glass" patch, v4.4.3 scoping: the living COLOUR/theme
+   (tile swirl, frosted buttons, color-mix primaries, node face,
+   ambient drift) applies on the Home page (#page-home) only —
+   every other screen keeps the exact v4.4.1 colours. Motion
+   (entrance rise, spring transitions, drawer/sheet timing) stays
+   global. The dock is global, so its selected state is NOT
+   restyled here at all (v4.4.1 look on every screen).
    Layout, sizes and hues stay exactly the preview's. */
 
-/* ---- living colour fields behind the screen ---- */
-.ambient i { will-change: translate, scale; animation: orbitA 19s ease-in-out infinite; }
-.ambient i:nth-child(2) { animation: orbitB 23s ease-in-out infinite; }
-.ambient i:nth-child(3) { animation: orbitC 17s ease-in-out -6s infinite; }
+/* ---- living colour fields behind the screen ----
+   .ambient is global (outside #page-home), so its drift runs only
+   while Home is the active page; live.js toggles html.home-active.
+   On other screens the orbs sit still, exactly as in v4.4.1. */
+html.home-active .ambient i { will-change: translate, scale; animation: orbitA 19s ease-in-out infinite; }
+html.home-active .ambient i:nth-child(2) { animation: orbitB 23s ease-in-out infinite; }
+html.home-active .ambient i:nth-child(3) { animation: orbitC 17s ease-in-out -6s infinite; }
 @keyframes orbitA { 0%,100% { translate: 0 0; scale: 1 } 25% { translate: 130px 60px; scale: 1.18 }
   50% { translate: 190px 210px; scale: .95 } 75% { translate: 40px 150px; scale: 1.1 } }
 @keyframes orbitB { 0%,100% { translate: 0 0; scale: 1 } 25% { translate: -90px -110px; scale: 1.15 }
@@ -14,9 +22,11 @@
 @keyframes orbitC { 0%,100% { translate: 0 0; scale: 1 } 25% { translate: 60px -140px; scale: 1.2 }
   50% { translate: 210px -90px; scale: 1 } 75% { translate: 150px 20px; scale: 1.15 } }
 
-/* ---- colour inside tiles (the glass buttons blur this) ---- */
-.lesson-card, .big-card, .row-card, .mini-stat { position: relative; overflow: hidden; isolation: isolate; }
-.lesson-card::before, .big-card::before, .row-card::before, .mini-stat::before {
+/* ---- colour inside tiles, Home only (glass blurs this) ---- */
+#page-home .lesson-card, #page-home .big-card,
+#page-home .row-card, #page-home .mini-stat { position: relative; overflow: hidden; isolation: isolate; }
+#page-home .lesson-card::before, #page-home .big-card::before,
+#page-home .row-card::before, #page-home .mini-stat::before {
   content: ""; position: absolute; inset: -45%; z-index: -1; pointer-events: none;
   background:
     radial-gradient(28% 36% at 32% 60%, rgba(10,132,255,.46), transparent),
@@ -24,34 +34,36 @@
     radial-gradient(22% 28% at 58% 68%, rgba(100,210,255,.26), transparent);
   animation: swirl 15s ease-in-out infinite; animation-play-state: paused;
 }
-.live::before { animation-play-state: running !important; }
+#page-home .live::before { animation-play-state: running !important; }
 @keyframes swirl { 0%,100% { transform: translate(0,0) rotate(0) } 25% { transform: translate(9%,-6%) rotate(28deg) }
   50% { transform: translate(2%,8%) rotate(8deg) scale(1.12) } 75% { transform: translate(-10%,-2%) rotate(-24deg) } }
 
-/* ---- nodes: coloured plane drifts on a curve ----
+/* ---- nodes, Home only: coloured plane drifts on a curve ----
    Individual translate/rotate/scale compose with the plane's own
    transform: rotate(-13deg) translate(-7px,-5px), so the drift adds
    to the preview offset instead of replacing it. Sway is gated on
    .live (set by live.js) so off-screen planes don't keep repainting
    the backdrop-blurred face above them. */
-.path-step.live .node .plane { animation: sway 6.5s ease-in-out infinite; }
-.path-step.live:nth-child(even) .plane { animation-delay: -2.4s; }
-.path-step.live:nth-child(3n) .plane { animation-delay: -4.1s; }
+#page-home .path-step.live .node .plane { animation: sway 6.5s ease-in-out infinite; }
+#page-home .path-step.live:nth-child(even) .plane { animation-delay: -2.4s; }
+#page-home .path-step.live:nth-child(3n) .plane { animation-delay: -4.1s; }
 @keyframes sway { 0%,100% { translate: 0 0; rotate: 0deg; scale: 1 } 25% { translate: 5px -3px; rotate: 9deg }
   50% { translate: 9px 5px; rotate: 3deg; scale: 1.05 } 75% { translate: 1px 8px; rotate: -8deg } }
-.phone:not(.light) .node .face {
+.phone:not(.light) #page-home .node .face {
   background: linear-gradient(145deg, rgba(16,17,22,.80), rgba(8,9,13,.72) 55%, rgba(22,24,34,.70));
   backdrop-filter: blur(14px) saturate(190%); -webkit-backdrop-filter: blur(14px) saturate(190%);
 }
 
-/* ---- frosted matte buttons: same size, same hue ---- */
-.phone:not(.light) :is(.glass-btn, .round-btn, .chip:not(.selected), .option:not(.correct):not(.wrong)) {
+/* ---- frosted matte buttons, Home only: same size, same hue ---- */
+.phone:not(.light) #page-home :is(.glass-btn, .round-btn, .chip:not(.selected), .option:not(.correct):not(.wrong)) {
   background: rgba(255,255,255,.085); border-color: rgba(255,255,255,.18);
   backdrop-filter: blur(30px) saturate(190%); -webkit-backdrop-filter: blur(30px) saturate(190%);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.20), inset 0 -1px 0 rgba(0,0,0,.22), 0 8px 22px rgba(0,0,0,.26);
 }
 @supports (background: color-mix(in srgb, red 50%, transparent)) {
-  .primary-btn, .dock-btn.selected, .chip.selected {
+  /* No .dock-btn.selected here: the dock is global and keeps its
+     v4.4.1 selected colours on every screen, Home included. */
+  #page-home .primary-btn, #page-home .chip.selected {
     background: linear-gradient(160deg,
       color-mix(in srgb, var(--accent1) 76%, transparent),
       color-mix(in srgb, var(--accent2) 70%, transparent));
@@ -60,7 +72,7 @@
   }
 }
 
-/* ---- longer, springier motion ---- */
+/* ---- longer, springier motion (global, unchanged) ---- */
 .tab-page.active { animation: none; }
 .tab-page.enter > *:not(.stack):not(.path):not(.grid-2),
 .tab-page.enter :is(.stack, .grid-2, .path) > * { animation: rise .78s cubic-bezier(.2,.9,.25,1.1) backwards; }

@@ -29,11 +29,21 @@
     page._t = setTimeout(function () { page.classList.remove("enter"); }, 1200);
   }
 
+  /* v4.4.3: live-glass colour is Home-only. The ambient orbs live
+     outside #page-home, so gate their drift (live.css) on this
+     class; every other screen keeps the static v4.4.1 backdrop. */
+  var home = document.getElementById("page-home");
+  function syncHome() {
+    document.documentElement.classList.toggle(
+      "home-active", !!(home && home.classList.contains("active")));
+  }
+
   /* entrance plays on page change only, not on every re-render */
   new MutationObserver(function (list) {
     list.forEach(function (m) {
       var el = m.target;
       if (m.type === "childList") return scanSoon();
+      if (el === home) syncHome();
       if (el.classList.contains("tab-page") && el.classList.contains("active") &&
           !/\bactive\b/.test(m.oldValue || "")) enter(el);
     });
@@ -43,5 +53,6 @@
   document.addEventListener("visibilitychange", function () {
     document.documentElement.classList.toggle("paused", document.hidden);
   });
+  syncHome();
   scan();
 })();
