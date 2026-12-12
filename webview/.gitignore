@@ -1,0 +1,9 @@
+.gradle/
+build/
+app/build/
+local.properties
+# Binary assets are copied from compose/ by CI (same bytes as the
+# Compose/Flutter builds); they are not duplicated in this folder.
+app/debug.keystore
+app/src/main/assets/fonts/
+app/src/main/res/mipmap-xxxhdpi/
