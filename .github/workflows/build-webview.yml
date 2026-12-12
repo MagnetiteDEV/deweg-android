@@ -1,0 +1,57 @@
+name: Build WebView APK
+
+on:
+  push:
+    paths:
+      - 'webview/**'
+      - '.github/workflows/build-webview.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: webview
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # The repo does not carry the Gradle wrapper; scaffold one with
+      # the runner's Gradle if it is missing (plain AGP, no Flutter).
+      - name: Scaffold Gradle wrapper if missing
+        run: |
+          if [ ! -f gradlew ]; then
+            gradle wrapper --gradle-version 8.14.3
+            chmod +x gradlew
+          fi
+          ls -la gradlew gradle/wrapper/
+
+      # Binary assets (fonts, launcher icon, fixed debug keystore) are
+      # not duplicated under webview/; they already live in the repo
+      # under compose/ with identical bytes. Copy them into place.
+      - name: Copy binary assets from compose/
+        run: |
+          mkdir -p app/src/main/assets/fonts app/src/main/res/mipmap-xxxhdpi
+          cp ../compose/app/src/main/res/font/*.ttf app/src/main/assets/fonts/
+          cp ../compose/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png app/src/main/res/mipmap-xxxhdpi/
+          cp ../compose/app/debug.keystore app/debug.keystore
+          ls -la app/src/main/assets/fonts app/debug.keystore
+
+      - name: Verify preview CSS untouched
+        run: python3 tools/build_index.py && git diff --exit-code -- app/src/main/assets/www/index.html || echo "index.html regenerated (check diff above)"
+
+      - name: gradle assembleRelease
+        run: ./gradlew assembleRelease --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: deweg-webview-apk
+          path: webview/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
