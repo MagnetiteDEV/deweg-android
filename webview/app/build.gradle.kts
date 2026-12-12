@@ -11,8 +11,8 @@ android {
         applicationId = "dev.magnetite.deweg"
         minSdk = 26
         targetSdk = 35
-        versionCode = 40400
-        versionName = "4.4.0"
+        versionCode = 40401
+        versionName = "4.4.1"
     }
 
     compileOptions {

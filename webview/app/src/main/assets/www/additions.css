@@ -10,18 +10,25 @@
 @font-face { font-family: "Vazirmatn"; src: url("../fonts/vazirmatn_regular.ttf") format("truetype"); font-weight: 400 600; font-display: swap; }
 @font-face { font-family: "Vazirmatn"; src: url("../fonts/vazirmatn_bold.ttf") format("truetype"); font-weight: 700 900; font-display: swap; }
 
-/* ---- fullscreen: the phone frame becomes the device screen ---- */
-html, body { height: 100%; }
-body { padding: 0; display: block; background: #050506; }
+/* ---- fullscreen: the phone frame becomes the device screen ----
+   This sheet loads after the preview <style> (see build_index.py),
+   so these same-specificity rules win over the frame rules. */
+html, body { height: 100%; margin: 0; padding: 0; }
+body { display: block; background: #050506; }
 .page-head { display: none; }
 .phone {
-  width: 100%; height: 100dvh; min-height: 0;
-  border-radius: 0; padding: 0; background: none; box-shadow: none;
+  width: 100%; max-width: none; height: 100dvh; min-height: 0;
+  border: 0; border-radius: 0; padding: 0; background: none; box-shadow: none;
   --accent1: #2f9bff; --accent2: #0a6cff;
   --accent-solid: #317af6; --accent-light: #569dfb; --accent-dark: #1949e6;
 }
 .phone::before, .phone::after { display: none; }
 .screen { border-radius: 0; }
+/* no dotted connector line through the path nodes (user request) */
+.path::before { display: none; }
+/* progress big percent sits after its label (no «0 0%» adjacency);
+   keep it big despite .goal-value span:last-child muting */
+.goal-value span.num { font-size: 44px; font-weight: 800; line-height: 1; color: inherit; }
 .island { display: none; }
 .scroll { padding: calc(14px + env(safe-area-inset-top, 0px)) 18px calc(118px + env(safe-area-inset-bottom, 0px)); }
 .dock { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }

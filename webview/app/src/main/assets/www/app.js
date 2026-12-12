@@ -1513,8 +1513,9 @@ function renderProgress() {
   el.innerHTML = '<h2 class="page-title">پیشرفت</h2>' +
     '<p class="page-sub">هدف روزانه‌ات را تنظیم کن و روند هفته را ببین.</p>' +
     '<div class="stack">' +
-    '<div class="card big-card"><div class="goal-value"><span class="num">' + pct +
-    '%</span><span>' + num(mastered) + " از " + num(total) + " لغت را یاد گرفتی</span></div>" +
+    '<div class="card big-card"><div class="goal-value"><span>' +
+    num(mastered) + " از " + num(total) + ' لغت را یاد گرفتی</span><span class="num">' +
+    pct + "%</span></div>" +
     '<div class="progress-row"><div class="progress-track"><div class="progress-fill" ' +
     'style="width:' + pct + '%"></div></div></div>' +
     '<p style="margin-top:10px">' + num(appStreak()) + " روز پیاپی · " +

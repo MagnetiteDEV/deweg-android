@@ -11,11 +11,16 @@ root = pathlib.Path(__file__).resolve().parent.parent
 base = (root / "preview-base.html").read_text(encoding="utf-8")
 html = base
 
-# head: local fonts instead of Google Fonts (no INTERNET permission)
+# head: local fonts instead of Google Fonts (no INTERNET permission).
+# additions.css MUST load AFTER the preview <style> block: its
+# fullscreen overrides have the same specificity as the preview's
+# phone-frame rules, so cascade order decides. Linking it before
+# <style> (v4.4.0 bug) left the fake phone frame rendered on device.
 html = html.replace("""<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-""", '<link rel="stylesheet" href="additions.css">\n')
+""", "")
+html = html.replace("</style>", '</style>\n<link rel="stylesheet" href="additions.css">', 1)
 html = html.replace("<title>DEweg Flutter Preview</title>", "<title>DEweg</title>")
 
 # extra icons (same stroke language as the preview sprite)
