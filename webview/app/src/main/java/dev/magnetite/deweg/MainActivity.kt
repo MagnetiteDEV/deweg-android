@@ -9,11 +9,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import android.speech.tts.TextToSpeech
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -193,31 +189,25 @@ class MainActivity : Activity() {
         }
 
         /**
-         * Gentle Taptic-style haptics: short, crisp, soft ticks —
-         * never a heavy buzz. Gated in JS by the drawer «لرزش» toggle.
+         * Fine system haptic feedback (live-glass patch): subtle
+         * CLOCK_TICK / KEYBOARD_TAP instead of a Vibrator waveform.
+         * Gated in JS by the drawer «لرزش» toggle; also respects the
+         * system touch-feedback setting. Bridge signature unchanged.
          */
         @JavascriptInterface
         fun vibrate(kind: String) {
-            val (timings, amplitudes) = when (kind) {
-                "press" -> longArrayOf(0, 15) to intArrayOf(0, 100)
-                "tick" -> longArrayOf(0, 10) to intArrayOf(0, 80)
-                "correct" -> longArrayOf(0, 12, 55, 12) to intArrayOf(0, 110, 0, 110)
-                "wrong" -> longArrayOf(0, 30) to intArrayOf(0, 130)
-                else -> return
-            }
-            val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)
-                    ?.defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            }
-            if (vibrator == null || !vibrator.hasVibrator()) return
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
-            } else {
-                @Suppress("DEPRECATION")
-                vibrator.vibrate(timings.sum())
+            runOnUiThread {
+                val view = window.decorView
+                val tick = android.view.HapticFeedbackConstants.CLOCK_TICK
+                when (kind) {
+                    "press", "tick" -> view.performHapticFeedback(tick)
+                    "correct" -> {
+                        view.performHapticFeedback(tick)
+                        view.postDelayed({ view.performHapticFeedback(tick) }, 110)
+                    }
+                    "wrong" -> view.performHapticFeedback(
+                        android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                }
             }
         }
 

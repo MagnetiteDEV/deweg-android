@@ -1,0 +1,82 @@
+/* live.css: must load AFTER the preview <style> block.
+   "Live glass" patch: living colour fields, colour inside tiles,
+   drifting node planes, frosted matte buttons, springier motion.
+   Layout, sizes and hues stay exactly the preview's. */
+
+/* ---- living colour fields behind the screen ---- */
+.ambient i { will-change: translate, scale; animation: orbitA 19s ease-in-out infinite; }
+.ambient i:nth-child(2) { animation: orbitB 23s ease-in-out infinite; }
+.ambient i:nth-child(3) { animation: orbitC 17s ease-in-out -6s infinite; }
+@keyframes orbitA { 0%,100% { translate: 0 0; scale: 1 } 25% { translate: 130px 60px; scale: 1.18 }
+  50% { translate: 190px 210px; scale: .95 } 75% { translate: 40px 150px; scale: 1.1 } }
+@keyframes orbitB { 0%,100% { translate: 0 0; scale: 1 } 25% { translate: -90px -110px; scale: 1.15 }
+  50% { translate: -210px -20px; scale: 1.25 } 75% { translate: -110px 120px; scale: .9 } }
+@keyframes orbitC { 0%,100% { translate: 0 0; scale: 1 } 25% { translate: 60px -140px; scale: 1.2 }
+  50% { translate: 210px -90px; scale: 1 } 75% { translate: 150px 20px; scale: 1.15 } }
+
+/* ---- colour inside tiles (the glass buttons blur this) ---- */
+.lesson-card, .big-card, .row-card, .mini-stat { position: relative; overflow: hidden; isolation: isolate; }
+.lesson-card::before, .big-card::before, .row-card::before, .mini-stat::before {
+  content: ""; position: absolute; inset: -45%; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(28% 36% at 32% 60%, rgba(10,132,255,.46), transparent),
+    radial-gradient(28% 36% at 68% 40%, rgba(124,58,237,.42), transparent),
+    radial-gradient(22% 28% at 58% 68%, rgba(100,210,255,.26), transparent);
+  animation: swirl 15s ease-in-out infinite; animation-play-state: paused;
+}
+.live::before { animation-play-state: running !important; }
+@keyframes swirl { 0%,100% { transform: translate(0,0) rotate(0) } 25% { transform: translate(9%,-6%) rotate(28deg) }
+  50% { transform: translate(2%,8%) rotate(8deg) scale(1.12) } 75% { transform: translate(-10%,-2%) rotate(-24deg) } }
+
+/* ---- nodes: coloured plane drifts on a curve ----
+   Individual translate/rotate/scale compose with the plane's own
+   transform: rotate(-13deg) translate(-7px,-5px), so the drift adds
+   to the preview offset instead of replacing it. Sway is gated on
+   .live (set by live.js) so off-screen planes don't keep repainting
+   the backdrop-blurred face above them. */
+.path-step.live .node .plane { animation: sway 6.5s ease-in-out infinite; }
+.path-step.live:nth-child(even) .plane { animation-delay: -2.4s; }
+.path-step.live:nth-child(3n) .plane { animation-delay: -4.1s; }
+@keyframes sway { 0%,100% { translate: 0 0; rotate: 0deg; scale: 1 } 25% { translate: 5px -3px; rotate: 9deg }
+  50% { translate: 9px 5px; rotate: 3deg; scale: 1.05 } 75% { translate: 1px 8px; rotate: -8deg } }
+.phone:not(.light) .node .face {
+  background: linear-gradient(145deg, rgba(16,17,22,.80), rgba(8,9,13,.72) 55%, rgba(22,24,34,.70));
+  backdrop-filter: blur(14px) saturate(190%); -webkit-backdrop-filter: blur(14px) saturate(190%);
+}
+
+/* ---- frosted matte buttons: same size, same hue ---- */
+.phone:not(.light) :is(.glass-btn, .round-btn, .chip:not(.selected), .option:not(.correct):not(.wrong)) {
+  background: rgba(255,255,255,.085); border-color: rgba(255,255,255,.18);
+  backdrop-filter: blur(30px) saturate(190%); -webkit-backdrop-filter: blur(30px) saturate(190%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.20), inset 0 -1px 0 rgba(0,0,0,.22), 0 8px 22px rgba(0,0,0,.26);
+}
+@supports (background: color-mix(in srgb, red 50%, transparent)) {
+  .primary-btn, .dock-btn.selected, .chip.selected {
+    background: linear-gradient(160deg,
+      color-mix(in srgb, var(--accent1) 76%, transparent),
+      color-mix(in srgb, var(--accent2) 70%, transparent));
+    backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid rgba(255,255,255,.24);
+  }
+}
+
+/* ---- longer, springier motion ---- */
+.tab-page.active { animation: none; }
+.tab-page.enter > *:not(.stack):not(.path):not(.grid-2),
+.tab-page.enter :is(.stack, .grid-2, .path) > * { animation: rise .78s cubic-bezier(.2,.9,.25,1.1) backwards; }
+.tab-page.enter :is(.stack, .grid-2, .path) > :nth-child(2), .tab-page.enter > :nth-child(2) { animation-delay: .08s; }
+.tab-page.enter :is(.stack, .grid-2, .path) > :nth-child(3), .tab-page.enter > :nth-child(3) { animation-delay: .16s; }
+.tab-page.enter :is(.stack, .grid-2, .path) > :nth-child(n+4), .tab-page.enter > :nth-child(n+4) { animation-delay: .24s; }
+@keyframes rise { from { opacity: 0; translate: 0 38px; scale: .93 } to { opacity: 1; translate: 0 0; scale: 1 } }
+
+:is(.glass-btn, .round-btn, .primary-btn, .dock-btn, .node-btn, .row-card, .option) {
+  transition: transform .5s cubic-bezier(.3,1.7,.4,1), background .35s ease, color .35s ease, border-color .35s ease;
+}
+:is(.glass-btn, .round-btn, .primary-btn, .dock-btn, .node-btn, .row-card, .option):active { transition-duration: .1s; }
+.drawer { transition: transform .65s cubic-bezier(.22,1,.36,1); }
+.sheet { transition: transform .7s cubic-bezier(.22,1,.36,1); }
+.scrim, .sheet-scrim { transition-duration: .5s; }
+.flash { transition-duration: .8s; }
+
+.paused *, .paused *::before { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; } }

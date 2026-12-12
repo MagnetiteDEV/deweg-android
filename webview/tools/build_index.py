@@ -20,7 +20,8 @@ html = html.replace("""<link rel="preconnect" href="https://fonts.googleapis.com
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 """, "")
-html = html.replace("</style>", '</style>\n<link rel="stylesheet" href="additions.css">', 1)
+html = html.replace("</style>", '</style>\n<link rel="stylesheet" href="additions.css">\n'
+                    '<link rel="stylesheet" href="live.css">', 1)
 html = html.replace("<title>DEweg Flutter Preview</title>", "<title>DEweg</title>")
 
 # extra icons (same stroke language as the preview sprite)
@@ -63,6 +64,8 @@ html = html.replace('<div id="sheetSettings" style="display:none">',
 
 # preview demo script -> real app
 html = re.sub(r"<script>.*?</script>", '<script src="app.js"></script>', html, flags=re.S)
+html = html.replace('<script src="app.js"></script>',
+                    '<script src="app.js"></script>\n<script src="live.js"></script>')
 assert "app.js" in html and "flashDeck" not in html
 
 out = root / "app/src/main/assets/www/index.html"

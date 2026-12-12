@@ -1,4 +1,4 @@
-# DEweg WebView edition (v4.4.1)
+# DEweg WebView edition (v4.4.2)
 
 The approved Flutter preview design, shipped exactly: the preview's
 HTML/CSS is the app UI inside an Android WebView, extended with the
@@ -46,7 +46,7 @@ full DEweg functionality in JS. No redesign.
 ## Android shell
 
 Minimal Kotlin `MainActivity`, no Compose/Material. Package
-`dev.magnetite.deweg`, versionCode 40401, versionName 4.4.1,
+`dev.magnetite.deweg`, versionCode 40402, versionName 4.4.2,
 minSdk 26, `VIBRATE` permission only (no INTERNET), same debug
 keystore and launcher icon as the Compose build (CI copies the
 binaries from `compose/`; fonts likewise). WebView: JS + DOM
