@@ -5,8 +5,9 @@ plugins {
 
 android {
     namespace = "dev.magnetite.deweg"
-    // Compose BOM 2026.11.01 / material3 1.5.0 floor: compileSdk 37.1
-    // (37 + minorApiLevel 1), targetSdk 37, minSdk stays 26.
+    // Compose BOM 2026.11.01 floor: compileSdk 37.1 (37 + minorApiLevel
+    // 1), targetSdk 37, minSdk stays 26. Foundation-only UI: no
+    // Material 3 dependency at all.
     compileSdk = 37
     compileSdkMinor = 1
 
@@ -14,8 +15,8 @@ android {
         applicationId = "dev.magnetite.deweg"
         minSdk = 26
         targetSdk = 37
-        versionCode = 40105
-        versionName = "4.1.5"
+        versionCode = 40200
+        versionName = "4.2.0"
         ndk { abiFilters += "arm64-v8a" }
     }
 
@@ -48,11 +49,10 @@ dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
     implementation(composeBom)
     implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.compose.material3:material3:1.5.0")
-    // material-icons-core is NOT transitive from material3 1.4.0+:
-    // declare it explicitly (extended stays for the full icon set).
-    implementation("androidx.compose.material:material-icons-core")
-    implementation("androidx.compose.material:material-icons-extended")
+    // No material3 / material-icons: custom iOS-style glass components
+    // on foundation + ui + animation only.
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("net.java.dev.jna:jna:5.14.0@aar")
