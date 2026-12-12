@@ -139,7 +139,6 @@ import androidx.compose.ui.graphics.Shader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidPath
-import androidx.compose.ui.graphics.asFrameworkPaint
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -282,7 +281,7 @@ private fun Modifier.cssShadow(shape: Shape, offsetY: Dp, blur: Dp, alpha: Float
             }
             clipPath(body, ClipOp.Difference) {
                 drawIntoCanvas { canvas ->
-                    val paint = Paint().asFrameworkPaint().apply {
+                    val paint = android.graphics.Paint().apply {
                         isAntiAlias = true
                         color = android.graphics.Color.BLACK
                         setShadowLayer(
@@ -658,6 +657,7 @@ private const val PREFS_NAME = "deweg_prefs"
 private const val KEY_REPO = "repository"
 private const val KEY_DAILY_GOAL = "daily_goal"
 private const val KEY_AUTO_SPEAK = "auto_speak"
+private const val KEY_HAPTIC_ENABLED = "haptic_enabled"
 private const val KEY_THEME = "theme"
 private const val REPO_CURRENT = "current"
 private const val REPO_STARTEN_WIR = "starten-wir"
@@ -956,6 +956,17 @@ private fun App() {
     var repo by remember { mutableStateOf(prefs.getString(KEY_REPO, REPO_CURRENT) ?: REPO_CURRENT) }
     var dailyGoal by remember { mutableStateOf(prefs.getInt(KEY_DAILY_GOAL, 20)) }
     var autoSpeak by remember { mutableStateOf(prefs.getBoolean(KEY_AUTO_SPEAK, false)) }
+    var hapticEnabled by remember { mutableStateOf(prefs.getBoolean(KEY_HAPTIC_ENABLED, true)) }
+
+    fun setHapticEnabled(next: Boolean) {
+        // SharedPreferences.apply() updates the in-memory value immediately,
+        // so vibrateStrong() sees the new state on the very next call.
+        prefs.edit().putBoolean(KEY_HAPTIC_ENABLED, next).apply()
+        hapticEnabled = next
+        // One demo buzz when turning vibration back on; turning it off
+        // must stay silent.
+        if (next) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
     var themeId by remember { mutableStateOf(prefs.getString(KEY_THEME, "blue") ?: "blue") }
     LaunchedEffect(themeId) {
         currentAccent = PlatePalette.firstOrNull { it.id == themeId } ?: PlatePalette[0]
@@ -1137,6 +1148,38 @@ private fun App() {
                             selected = false,
                             onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); scope.launch { drawerState.close() }; showSettings = true },
                             icon = { Icon(PwaIcons.gear, contentDescription = null) },
+                        )
+                        NavigationDrawerItem(
+                            colors = drawerItemColors(),
+                            label = { Text("لرزش") },
+                            selected = false,
+                            // Toggle in place: the drawer stays open so the
+                            // user sees the switch change state.
+                            onClick = { setHapticEnabled(!hapticEnabled) },
+                            icon = { Icon(PwaIcons.vibrate, contentDescription = null) },
+                            badge = {
+                                Switch(
+                                    checked = hapticEnabled,
+                                    onCheckedChange = { setHapticEnabled(it) },
+                                    colors = SwitchDefaults.colors(
+                                        checkedTrackColor = accentSolid(),
+                                        checkedThumbColor = Color.White,
+                                        checkedBorderColor = Color.White.copy(alpha = 0.22f),
+                                        uncheckedTrackColor = Color.White.copy(alpha = 0.20f),
+                                        uncheckedThumbColor = Color.White,
+                                        uncheckedBorderColor = Color.White.copy(alpha = 0.22f),
+                                    ),
+                                    thumbContent = if (hapticEnabled) {
+                                        {
+                                            Icon(
+                                                PwaIcons.check,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(SwitchDefaults.IconSize),
+                                            )
+                                        }
+                                    } else null,
+                                )
+                            },
                         )
                         // Developer section (mirrors the Developer box in
                         // ProgressScreen): English title + tappable repo link.
@@ -1642,8 +1685,19 @@ private fun FloatingNav(tab: Screen, onTab: (Screen) -> Unit) {
  * has no vibrator (or vibrate() throws, e.g. the VIBRATE permission is
  * missing), it falls back to the Compose haptic so feedback never
  * crashes. Requires the VIBRATE permission in the manifest.
+ *
+ * The drawer "لرزش" toggle gates everything here: when the persisted
+ * preference is off this returns before touching the Vibrator AND
+ * before the Compose fallback, so no call site can buzz. Reading the
+ * preference through the passed context keeps the gate impossible to
+ * desync from the toggle (Android caches the SharedPreferences
+ * instance, and apply() updates it in memory immediately).
  */
 private fun vibrateStrong(context: Context, type: HapticFeedbackType, fallback: HapticFeedback) {
+    val hapticEnabled = context
+        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .getBoolean(KEY_HAPTIC_ENABLED, true)
+    if (!hapticEnabled) return
     val effect = when (type) {
         HapticFeedbackType.LongPress ->
             VibrationEffect.createOneShot(40, 255)
