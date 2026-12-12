@@ -1623,7 +1623,6 @@ class _ReviewScreenState extends State<ReviewScreen> {
   int _index = 0;
   bool _flipped = false;
   String? _lastSpoken;
-  int _session = 0;
 
   List<(String, Word)> _buildQueue(AppController c) {
     final RepoData? d = c.data;
@@ -1666,7 +1665,6 @@ class _ReviewScreenState extends State<ReviewScreen> {
                 accent: accentOf(c),
                 secondary: true,
                 onTap: () => setState(() {
-                  _session++;
                   _queue = _buildQueue(c);
                   _index = 0;
                   _flipped = false;

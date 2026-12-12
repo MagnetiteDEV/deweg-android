@@ -121,15 +121,40 @@ class AppController extends ChangeNotifier {
   File get _storeFile => File('$_filesDir/progress.json');
 
   Future<void> init() async {
+    // Never hang on the loading screen: any platform/prefs/data failure
+    // falls back to defaults and still clears `loading`.
+    try {
+      await _init();
+    } catch (_) {
+      if (loading) {
+        loading = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> _init() async {
     _filesDir = await PlatformBridge.filesDir();
-    final Map<String, dynamic> prefs = await PlatformBridge.prefs();
-    repo = (prefs['repository'] as String?) ?? kRepoCurrent;
+    Map<String, dynamic> prefs;
+    try {
+      prefs = await PlatformBridge.prefs();
+    } catch (_) {
+      prefs = <String, dynamic>{};
+    }
+    // Type-tolerant reads: legacy prefs with unexpected value types
+    // must not abort startup.
+    final Object? repoPref = prefs['repository'];
+    repo = repoPref is String ? repoPref : kRepoCurrent;
     if (repo != kRepoStartenWir) repo = kRepoCurrent;
-    dailyGoal = (prefs['daily_goal'] as num?)?.toInt() ?? 20;
-    autoSpeak = (prefs['auto_speak'] as bool?) ?? false;
-    hapticEnabled = (prefs['haptic_enabled'] as bool?) ?? true;
+    final Object? goalPref = prefs['daily_goal'];
+    dailyGoal = goalPref is num ? goalPref.toInt() : 20;
+    final Object? speakPref = prefs['auto_speak'];
+    autoSpeak = speakPref is bool ? speakPref : false;
+    final Object? hapticPref = prefs['haptic_enabled'];
+    hapticEnabled = hapticPref is bool ? hapticPref : true;
     Haptics.enabled = hapticEnabled;
-    themeId = (prefs['theme'] as String?) ?? 'blue';
+    final Object? themePref = prefs['theme'];
+    themeId = themePref is String ? themePref : 'blue';
 
     // Progress: same file, same schema. A suspicious file is backed up
     // before any save can overwrite it; an unparseable store is kept

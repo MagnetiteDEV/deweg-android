@@ -124,10 +124,10 @@ class RepoData {
 String _jstr(dynamic v) => v is String ? v : '';
 
 /// `as_arr`: the list itself, or empty for any non-list / missing value.
-List<dynamic> _jlist(dynamic v) => v is List ? v : const <dynamic>[];
+List<dynamic> _jlist(dynamic v) => v is List<dynamic> ? v : const <dynamic>[];
 
 /// `get`: map lookup, null for non-maps and missing keys.
-dynamic _get(dynamic v, String key) => v is Map ? v[key] : null;
+dynamic _get(dynamic v, String key) => v is Map<dynamic, dynamic> ? v[key] : null;
 
 /// `as_f64`: numeric value, or 0 for non-numbers.
 double _asF64(dynamic v) => v is num ? v.toDouble() : 0.0;
@@ -307,7 +307,7 @@ Future<void> _appendPractical(
     sec.groups.add(_parseGroup(g, sec.groups.length, twoDigit));
   }
   final dynamic ws = _get(pack, 'words');
-  if (ws is List) {
+  if (ws is List<dynamic>) {
     final ids = <String>{};
     final norms = <String>{};
     for (final x in sec.words) {
@@ -649,7 +649,7 @@ class Store {
     } catch (_) {
       return null;
     }
-    if (root is Map && root.containsKey('state')) {
+    if (root is Map<dynamic, dynamic> && root.containsKey('state')) {
       root = root['state'];
     }
     final store = Store();
@@ -657,14 +657,14 @@ class Store {
     store.lastSection = lastSection == null ? null : _jstr(lastSection);
     for (final key in sectionKeys) {
       final dynamic s = _get(root, key);
-      if (s == null && !(root is Map && root.containsKey(key))) continue;
+      if (s == null && !(root is Map<dynamic, dynamic> && root.containsKey(key))) continue;
       final st = SectionStore();
       st.streak = _asU32(_get(s, 'streak'));
       st.best = _asU32(_get(s, 'best'));
       final dynamic lastDate = _get(s, 'lastDate');
       st.lastDay = lastDate == null ? null : parseDay(_jstr(lastDate));
       final dynamic cards = _get(s, 'cards');
-      if (cards is Map) {
+      if (cards is Map<dynamic, dynamic>) {
         for (final entry in cards.entries) {
           final dynamic c = entry.value;
           final dynamic due = _get(c, 'due');
@@ -679,7 +679,7 @@ class Store {
         }
       }
       final dynamic days = _get(s, 'days');
-      if (days is Map) {
+      if (days is Map<dynamic, dynamic>) {
         for (final entry in days.entries) {
           final int? day = parseDay(entry.key.toString());
           if (day != null) st.days[day] = _asU32(entry.value);
