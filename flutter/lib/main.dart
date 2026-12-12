@@ -90,6 +90,16 @@ class _DewegAppState extends State<DewegApp> with WidgetsBindingObserver {
       title: 'DEweg',
       color: kBlack,
       debugShowCheckedModeBanner: false,
+      // Required whenever `home` is set: tells the Navigator how to
+      // build the first route.
+      pageRouteBuilder: <T>(RouteSettings settings, WidgetBuilder builder) {
+        return PageRouteBuilder<T>(
+          settings: settings,
+          pageBuilder: (BuildContext context, Animation<double> a,
+                  Animation<double> b) =>
+              builder(context),
+        );
+      },
       builder: (BuildContext context, Widget? child) {
         return Directionality(
           textDirection: TextDirection.rtl,
@@ -112,7 +122,7 @@ class _Shell extends StatelessWidget {
   Widget build(BuildContext context) {
     final PlateColor accent = accentOf(c);
     return PopScope(
-      canPop: false,
+      canPop: c.nav.kind == ScreenKind.home && !c.drawerOpen && !c.sheetOpen,
       onPopInvokedWithResult: (bool didPop, Object? result) {
         if (didPop) return;
         if (c.drawerOpen) {
