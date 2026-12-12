@@ -282,7 +282,7 @@ function grade(store, sec, wordId, correct, today) {
   touchDay(store, sec, today);
   var st = sectionMut(store, sec);
   var card = st.cards[wordId] || (st.cards[wordId] =
-    { stage: 0, due: null, correct: 0, lastDay: null, mastered: false });
+    { stage: 0, due: null, correct: 0, lastDay: null, mastered: false, first: today });
   if (!correct) {
     card.stage = card.stage > 0 ? card.stage - 1 : 0;
     card.due = today; card.mastered = false; card.lastDay = today;
@@ -303,6 +303,27 @@ function completeGroup(store, sec, repo, group) {
 function isGroupCompleted(store, sec, repo, group) {
   var st = store.sections[sec];
   return !!(st && st.completedGroups[repo + ":" + group]);
+}
+function isKnown(c) { return !!c && (c.mastered || c.stage > 0); }
+/* manual tick: on -> learned (review tomorrow); off -> back to learning
+   WITHOUT deleting history: stage/mastered reset, due today (re-enters
+   review), correct count and first-seen date are kept. */
+function toggleKnown(store, sec, wordId, today) {
+  var st = sectionMut(store, sec);
+  var card = st.cards[wordId];
+  if (isKnown(card)) {
+    card.stage = 0; card.mastered = false; card.due = today;
+  } else if (card) {
+    grade(store, sec, wordId, true, today);
+  } else {
+    grade(store, sec, wordId, true, today);
+  }
+}
+/* search folding: umlauts, sharp s, Arabic yeh/kaf, half-space */
+function fold(t) {
+  return String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/\u00df/g, "ss").replace(/[\u064a\u0649]/g, "\u06cc")
+    .replace(/\u0643/g, "\u06a9").replace(/\u200c/g, "");
 }
 function dueWords(data, store, sec, today) {
   var st = store.sections[sec];
@@ -339,7 +360,8 @@ function storeToJson(store) {
         (c.due == null ? "null" : escapeJson(formatDay(c.due))) +
         ',"c":' + c.correct + ',"l":' +
         (c.lastDay == null ? "null" : escapeJson(formatDay(c.lastDay))) +
-        ',"m":' + (c.mastered ? 1 : 0) + "}";
+        ',"m":' + (c.mastered ? 1 : 0) +
+        (c.first == null ? "" : ',"f":' + escapeJson(formatDay(c.first))) + "}";
     }).join(",");
     out += '},"days":{';
     out += Object.keys(st.days).map(Number).sort(function (a, b) { return a - b; })
@@ -376,7 +398,8 @@ function storeTryParse(text) {
           due: due == null ? null : parseDay(jstr(due)),
           correct: asU32(jget(c, "c")),
           lastDay: l == null ? null : parseDay(jstr(l)),
-          mastered: (typeof jget(c, "m") === "number" ? jget(c, "m") : 0) !== 0
+          mastered: (typeof jget(c, "m") === "number" ? jget(c, "m") : 0) !== 0,
+          first: parseDay(jget(c, "f"))
         };
       });
     }
@@ -397,13 +420,18 @@ function storeTryParse(text) {
 }
 function sectionStats(data, store, sec, today) {
   var s = sectionOf(data, sec);
-  var st = { total: s.words.length, due: 0, learning: 0, mastered: 0 };
+  var st = { total: s.words.length, due: 0, learning: 0, familiar: 0, mastered: 0, known: 0, xp: 0 };
   var storeSec = store.sections[sec];
   if (storeSec) s.words.forEach(function (w) {
     var c = storeSec.cards[w.id];
     if (c) {
+      st.xp += c.correct * 2;
+      if (isKnown(c)) st.known += 1;
       if (c.mastered) st.mastered += 1;
-      else { st.learning += 1; if (c.due != null && c.due <= today) st.due += 1; }
+      else {
+        if (c.stage >= 2) st.familiar += 1; else st.learning += 1;
+        if (c.due != null && c.due <= today) st.due += 1;
+      }
     }
   });
   return st;
@@ -419,7 +447,7 @@ function groupProgress(data, store, sec, group) {
     if (w.group !== group) return;
     total += 1;
     var c = st ? st.cards[w.id] : null;
-    if (c && c.mastered) done += 1;
+    if (isKnown(c)) done += 1;
   });
   return { done: done, total: total };
 }
@@ -577,7 +605,7 @@ function sectionsInfo() {
     var stats = sectionStats(S.data, S.store, sec.key, S.today);
     return { section: sec, key: sec.key, title: sec.title, stats: stats,
              wordCount: stats.total, groupCount: sec.groups.length,
-             due: stats.due, mastered: stats.mastered,
+             due: stats.due, mastered: stats.mastered, known: stats.known,
              streak: streakOf(S.store, sec.key, S.today) };
   });
 }
@@ -601,18 +629,27 @@ function totalDue() { return sectionsInfo().reduce(function (a, s) { return a + 
 function appStreak() {
   return sectionsInfo().reduce(function (a, s) { return Math.max(a, s.streak); }, 0);
 }
-function doneToday() {
+function newToday() {
   var n = 0;
   Object.keys(S.store.sections).forEach(function (k) {
-    n += S.store.sections[k].days[S.today] || 0;
+    var cards = S.store.sections[k].cards;
+    Object.keys(cards).forEach(function (id) { if (cards[id].first === S.today) n += 1; });
   });
   return n;
+}
+function totalStat(key) {
+  return sectionsInfo().reduce(function (a, s) { return a + s.stats[key]; }, 0);
+}
+function pctText(n, total) {
+  if (!total || !n) return "0%";
+  var p = n * 100 / total;
+  return (p < 10 ? p.toFixed(1) : Math.round(p)) + "%";
 }
 function learnedIds(secKey) {
   var st = S.store.sections[secKey], ids = {};
   if (st) Object.keys(st.cards).forEach(function (id) {
     var c = st.cards[id];
-    if (c.correct > 0 || c.mastered) ids[id] = 1;
+    if (isKnown(c)) ids[id] = 1;
   });
   return ids;
 }
@@ -660,10 +697,9 @@ function toast(msg) {
 function speakWord(w) { Bridge.speak(speechText(w.word)); }
 
 function renderStats() {
-  var total = totalWords(), mastered = totalMastered();
-  $("statPct").textContent = (total ? Math.round(mastered * 100 / total) : 0) + "%";
-  $("statGoal").textContent = doneToday() + "/" + S.dailyGoal;
-  $("statXp").textContent = String(mastered * 10);
+  $("statPct").textContent = pctText(totalStat("known"), totalWords());
+  $("statGoal").textContent = newToday() + "/" + S.dailyGoal;
+  $("statXp").textContent = String(totalStat("xp"));
   $("statStreak").textContent = String(appStreak());
 }
 function applyTheme() {
@@ -726,7 +762,7 @@ function back() {
       else go({ kind: n.cardsBack || "home" });
       return true;
     case "quiz": go(n.quizBackNav || { kind: "practice" }); return true;
-    case "review": go({ kind: "practice" }); return true;
+    case "review": go({ kind: S.review && S.review.daily ? "home" : "practice" }); return true;
     case "learn": case "practice": case "progress": case "quiztab":
       go({ kind: "home" }); return true;
     default: return false;
@@ -799,7 +835,7 @@ function switchRepo(next) {
   toast("مخزن عوض شد");
 }
 function sectionCardHtml(sec, idx) {
-  var pct = sec.wordCount ? Math.round(sec.mastered * 100 / sec.wordCount) : 0;
+  var pct = sec.wordCount ? Math.round(sec.known * 100 / sec.wordCount) : 0;
   var tag = PALETTE[[0, 1, 2, 6][idx] || 0];
   return '<button class="card row-card" data-section="' + sec.key + '">' +
     '<span class="grow"><span class="sec-tag" style="background:linear-gradient(145deg,' +
@@ -811,7 +847,7 @@ function sectionCardHtml(sec, idx) {
       num(sec.groupCount) + " گروه</span>" +
     '<span class="mini-bar"><i style="width:' + pct + '%"></i></span>' +
     '<span class="row-sub" style="display:block;margin-top:5px">یادگرفته‌شده: ' +
-      num(sec.mastered) + " از " + num(sec.wordCount) + "</span></span>" +
+      num(sec.known) + " از " + num(sec.wordCount) + "</span></span>" +
     '<span class="row-chev">' + icon("i-chev") + "</span></button>";
 }
 function bindSectionCards(root) {
@@ -823,11 +859,50 @@ function bindSectionCards(root) {
   });
 }
 
+/* ================= daily lesson ================= */
+var DAILY_DUE_MAX = 20, DAILY_NEW_MAX = 10;
+function dailyPlan() {
+  var due = [], fresh = [];
+  SECTION_KEYS.forEach(function (sec) {
+    dueWords(S.data, S.store, sec, S.today).forEach(function (w) { due.push({ sec: sec, word: w }); });
+  });
+  var left = S.dailyGoal - newToday();
+  var want = left > 0 ? Math.min(left, DAILY_NEW_MAX) : 0;
+  var hero = heroSection();
+  if (hero && want) {
+    var st = S.store.sections[hero.key], groups = sectionOf(S.data, hero.key).groups;
+    for (var i = 0; i < groups.length && fresh.length < want; i++) {
+      var ws = wordsOf(hero.key, groups[i].id);
+      for (var j = 0; j < ws.length && fresh.length < want; j++)
+        if (!st || !st.cards[ws[j].id]) fresh.push({ sec: hero.key, word: ws[j] });
+    }
+  }
+  return { due: due.slice(0, DAILY_DUE_MAX), fresh: fresh };
+}
+function dailyHtml() {
+  var p = dailyPlan(), n = p.due.length + p.fresh.length;
+  return '<div class="card big-card" style="margin-bottom:14px"><h3>درس امروز</h3><p>' +
+    (n ? num(p.due.length) + " مرور و " + num(p.fresh.length) + " واژه‌ی تازه"
+       : "هدف امروز کامل شد و مروری نمانده.") + "</p>" +
+    (n ? '<button class="primary-btn" id="dailyBtn">' + icon("i-zap") + "شروع</button>" : "") + "</div>";
+}
+function startDaily() {
+  var p = dailyPlan();
+  S.review = { queue: p.due.concat(p.fresh), index: 0, flipped: false, lastSpoken: null,
+               daily: true, again: {} };
+  go({ kind: "review" });
+}
+/* a missed word comes back once at the end of the same session */
+function requeue(holder, list, item, id) {
+  holder.again = holder.again || {};
+  if (!holder.again[id]) { holder.again[id] = 1; list.push(item); }
+}
+
 /* ================= home ================= */
 function renderHome() {
   var el = $("page-home");
   var hero = heroSection();
-  var html = "";
+  var html = dailyHtml();
   if (hero) {
     var path = groupsOf(hero.key);
     var current = path.findIndex(function (g) { return !g.completed; });
@@ -884,6 +959,9 @@ function renderHome() {
     html += '<p class="muted-note">' + esc(S.data.errors.join(" · ")) + "</p>";
   el.innerHTML = html;
   bindRepoSwitcher(el); bindSectionCards(el);
+  if ($("dailyBtn")) $("dailyBtn").addEventListener("click", function () {
+    buzz("press"); startDaily();
+  });
   var heroKey = hero ? hero.key : "a1";
   var path2 = hero ? groupsOf(hero.key) : [];
   var cur2 = path2.findIndex(function (x) { return !x.completed; });
@@ -1036,9 +1114,9 @@ function filteredWords() {
   var base = wordsOf(W.secKey, W.selected || "");
   var q = W.query.trim();
   if (!q) return base;
-  var lower = q.toLowerCase();
+  var key = fold(q);
   return base.filter(function (w) {
-    return w.word.toLowerCase().indexOf(lower) >= 0 || w.meaning.indexOf(q) >= 0;
+    return fold(w.word).indexOf(key) >= 0 || fold(w.meaning).indexOf(key) >= 0;
   });
 }
 function renderWordList() {
@@ -1081,7 +1159,8 @@ function renderWordList() {
     b.addEventListener("click", function (ev) {
       ev.stopPropagation(); buzz("press");
       var id = b.getAttribute("data-learn");
-      gradeAndSave(W.secKey, id, !learnedIds(W.secKey)[id]);
+      toggleKnown(S.store, W.secKey, id, S.today);
+      persist();
       renderStats(); renderWordList();
     });
   });
@@ -1228,6 +1307,8 @@ function renderCards() {
     });
     $("cardsAgain").addEventListener("click", function () {
       buzz("press"); deck.index = 0; deck.flipped = false; deck.lastSpoken = null;
+      deck.items = deck.items.filter(function (x, i, a) { return a.indexOf(x) === i; });
+      deck.again = {};
       renderCards();
     });
     return;
@@ -1238,6 +1319,7 @@ function renderCards() {
   maybeAutoSpeak(deck, w);
   bindFlashDeck(w, function (correct) {
     gradeAndSave(deck.sec, w.id, correct);
+    if (!correct) requeue(deck, deck.items, w, w.id);
     deck.index += 1; deck.flipped = false;
     renderStats(); renderCards();
   }, function () {
@@ -1259,7 +1341,7 @@ function renderReview() {
   var R = S.review;
   if (!R.queue.length || R.index >= R.queue.length) {
     el.innerHTML = '<div class="card empty-box">' + icon("i-cal") + "<h3>" +
-      (R.queue.length ? "مرور امروز تمام شد." : "مروری برای امروز نداری.") + "</h3><p>" +
+      (R.daily ? "درس امروز تمام شد." : R.queue.length ? "مرور امروز تمام شد." : "مروری برای امروز نداری.") + "</h3><p>" +
       (R.queue.length ? "پیشرفتت ذخیره شد." : "از صفحه خانه یک سطح را تمرین کن.") + "</p>" +
       '<button class="primary-btn" id="reviewAgain">' + icon("i-refresh") +
       "شروع مرور تازه</button></div>";
@@ -1269,11 +1351,12 @@ function renderReview() {
     return;
   }
   var item = R.queue[R.index], w = item.word;
-  el.innerHTML = '<h2 class="page-title">مرور امروز</h2>' +
+  el.innerHTML = '<h2 class="page-title">' + (R.daily ? "درس امروز" : "مرور امروز") + '</h2>' +
     flashDeckHtml(w, item.sec.toUpperCase(), R.index, R.queue.length, R.flipped);
   maybeAutoSpeak(R, w);
   bindFlashDeck(w, function (correct) {
     gradeAndSave(item.sec, w.id, correct);
+    if (!correct) requeue(R, R.queue, item, w.id);
     R.index += 1; R.flipped = false;
     renderStats(); renderReview();
   }, function () {
@@ -1496,8 +1579,9 @@ function bindGoalSlider(id, onChange) {
 }
 function renderProgress() {
   var el = $("page-progress");
-  var total = totalWords(), mastered = totalMastered();
-  var pct = total ? Math.floor(mastered * 100 / total) : 0;
+  var total = totalWords(), mastered = totalMastered(), known = totalStat("known");
+  var learning = totalStat("learning"), familiar = totalStat("familiar");
+  var pct = total ? known * 100 / total : 0;
   var dayNames = ["شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه"];
   var week = [];
   for (var i = 6; i >= 0; i--) {
@@ -1513,13 +1597,15 @@ function renderProgress() {
   el.innerHTML = '<h2 class="page-title">پیشرفت</h2>' +
     '<p class="page-sub">هدف روزانه‌ات را تنظیم کن و روند هفته را ببین.</p>' +
     '<div class="stack">' +
-    '<div class="card big-card"><div class="goal-value"><span>' +
-    num(mastered) + " از " + num(total) + ' لغت را یاد گرفتی</span><span class="num">' +
-    pct + "%</span></div>" +
+    '<div class="card big-card"><div class="goal-value"><span class="num">' +
+    pctText(known, total) + "</span></div><p>" +
+    num(known) + " از " + num(total) + " لغت را یاد گرفتی</p>" +
     '<div class="progress-row"><div class="progress-track"><div class="progress-fill" ' +
     'style="width:' + pct + '%"></div></div></div>' +
     '<p style="margin-top:10px">' + num(appStreak()) + " روز پیاپی · " +
-    num(mastered * 10) + " امتیاز · " + num(totalDue()) + " برای مرور</p></div>" +
+    num(totalStat("xp")) + " امتیاز · " + num(totalDue()) + " برای مرور</p>" +
+    "<p>جدید " + num(total - learning - familiar - mastered) + " · در حال یادگیری " + num(learning) +
+    " · آشنا " + num(familiar) + " · مسلط " + num(mastered) + "</p></div>" +
     '<div class="card big-card"><h3>رنگ تم</h3>' +
     "<p>رنگ گره فعلی، نوار پیشرفت و دکمه‌ها را عوض می‌کند.</p>" +
     '<div class="theme-dots">' + PALETTE.map(function (p) {
@@ -1531,18 +1617,18 @@ function renderProgress() {
     '<div class="card big-card"><h3>هدف روزانه</h3><p>هر روز چند لغت تازه یاد می‌گیری؟</p>' +
     '<div class="goal-value"><span class="num" id="goalValue">' + S.dailyGoal +
     "</span><span>لغت در روز</span></div>" + goalSliderHtml("goalSlider") +
-    '<p style="margin-top:8px">امروز ' + num(doneToday()) + " تمرین انجام داده‌ای.</p>" +
+    '<p style="margin-top:8px">امروز ' + num(newToday()) + " واژه‌ی تازه شروع کرده‌ای.</p>" +
     '<div class="mini-bar"><i style="width:' +
-    (S.dailyGoal ? Math.min(100, doneToday() * 100 / S.dailyGoal) : 0) + '%"></i></div></div>' +
+    (S.dailyGoal ? Math.min(100, newToday() * 100 / S.dailyGoal) : 0) + '%"></i></div></div>' +
     '<div class="grid-2">' +
     '<div class="card mini-stat">' + icon("i-flame") + '<div class="v num">' +
       appStreak() + '</div><div class="l">روز پیاپی</div></div>' +
     '<div class="card mini-stat">' + icon("i-gem") + '<div class="v num">' +
-      (mastered * 10) + '</div><div class="l">امتیاز</div></div>' +
+      totalStat("xp") + '</div><div class="l">امتیاز</div></div>' +
     '<div class="card mini-stat">' + icon("i-book") + '<div class="v num">' +
-      mastered + "/" + total + '</div><div class="l">لغت یادگرفته‌شده</div></div>' +
+      known + "/" + total + '</div><div class="l">لغت یادگرفته‌شده</div></div>' +
     '<div class="card mini-stat">' + icon("i-target") + '<div class="v num">' +
-      doneToday() + "/" + S.dailyGoal + '</div><div class="l">هدف امروز</div></div></div>' +
+      newToday() + "/" + S.dailyGoal + '</div><div class="l">هدف امروز</div></div></div>' +
     '<div class="card big-card"><h3>این هفته</h3><div class="week">' +
     week.map(function (d) {
       return '<div class="day' + (d.today ? " today" : "") + '"><i style="height:' +
@@ -1551,7 +1637,7 @@ function renderProgress() {
     }).join("") + "</div></div>" +
     '<div class="card big-card"><h3>پیشرفت درس‌ها</h3>' +
     sectionsInfo().map(function (sec, i) {
-      var p = sec.wordCount ? Math.round(sec.mastered * 100 / sec.wordCount) : 0;
+      var p = sec.wordCount ? Math.round(sec.known * 100 / sec.wordCount) : 0;
       return '<div style="display:flex;align-items:center;gap:12px;margin-top:12px">' +
         '<span class="sec-tag" style="background:linear-gradient(145deg,' +
         PALETTE[i % PALETTE.length].light + "," + PALETTE[i % PALETTE.length].dark +
@@ -1723,6 +1809,9 @@ var RENDER = {
 
 /* ================= init ================= */
 function init() {
+  /* index.html still carries the preview's demo markup. Its duplicate ids
+     (flashCard, flashKnow, ...) stole the event bindings of real cards. */
+  Object.keys(PAGE_OF).forEach(function (k) { var el = $(PAGE_OF[k]); if (el) el.innerHTML = ""; });
   var repoPref = Bridge.getPref("repository");
   S.repo = repoPref === "starten-wir" ? "starten-wir" : "current";
   var goalPref = Bridge.getPref("daily_goal");
@@ -1797,6 +1886,7 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = { grade: grade, storeToJson: storeToJson, storeTryParse: storeTryParse,
     emptyStore: emptyStore, buildQuiz: buildQuiz, formatDay: formatDay, parseDay: parseDay,
     completeGroup: completeGroup, isGroupCompleted: isGroupCompleted, dueWords: dueWords,
-    displayExtraOf: displayExtraOf, speechText: speechText };
+    displayExtraOf: displayExtraOf, speechText: speechText,
+    toggleKnown: toggleKnown, isKnown: isKnown, fold: fold };
 }
 })();
