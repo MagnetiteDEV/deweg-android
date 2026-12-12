@@ -26,6 +26,13 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Impeller (default renderer in Flutter 3.35) presented a pure
+             black screen on the user's device: not even the loading
+             spinner's first frame reached the display. Opt out to the
+             proven Skia renderer; BackdropFilter blur works on both. -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableImpeller"
+            android:value="false" />
     </application>
 
     <queries>

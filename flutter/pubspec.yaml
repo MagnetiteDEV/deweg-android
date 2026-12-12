@@ -1,7 +1,7 @@
 name: deweg
 description: "DEweg — German vocabulary trainer (Flutter, native rewrite of the Compose app)."
 publish_to: 'none'
-version: 4.3.0+40300
+version: 4.3.1+40301
 
 environment:
   sdk: ^3.9.0

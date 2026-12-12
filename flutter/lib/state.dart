@@ -97,6 +97,7 @@ String groupTitle(Group g, String repo) {
 
 class AppController extends ChangeNotifier {
   bool loading = true;
+  String? initError;
   RepoData? data;
   Store store = Store();
   String repo = kRepoCurrent;
@@ -121,16 +122,26 @@ class AppController extends ChangeNotifier {
   File get _storeFile => File('$_filesDir/progress.json');
 
   Future<void> init() async {
-    // Never hang on the loading screen: any platform/prefs/data failure
-    // falls back to defaults and still clears `loading`.
+    // Never hang silently: a failure or a >10s stall surfaces a visible
+    // error state with retry instead of an endless loading/black screen.
+    loading = true;
+    initError = null;
+    notifyListeners();
     try {
-      await _init();
-    } catch (_) {
+      await _init().timeout(const Duration(seconds: 10));
+      initError = null;
+    } catch (e) {
+      if (data == null) initError = '$e';
+    } finally {
       if (loading) {
         loading = false;
         notifyListeners();
       }
     }
+  }
+
+  void retryInit() {
+    init();
   }
 
   Future<void> _init() async {

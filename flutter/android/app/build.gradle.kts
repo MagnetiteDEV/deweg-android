@@ -23,8 +23,8 @@ android {
         applicationId = "dev.magnetite.deweg"
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
-        versionCode = 40300
-        versionName = "4.3.0"
+        versionCode = 40301
+        versionName = "4.3.1"
     }
 
     // Same fixed debug keystore as the Compose build (copied from

@@ -15,6 +15,35 @@ import 'widgets.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // Safety net: a build/runtime failure must NEVER present as a silent
+  // black screen in release. Show the error text on screen instead.
+  ErrorWidget.builder = (FlutterErrorDetails details) {
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: ColoredBox(
+        color: const Color(0xFF1A0505),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Center(
+            child: Text(
+              'DEweg error:\n${details.exceptionAsString()}',
+              style: const TextStyle(color: Color(0xFFFFB3B3), fontSize: 14),
+            ),
+          ),
+        ),
+      ),
+    );
+  };
+  FlutterError.onError = (FlutterErrorDetails details) {
+    FlutterError.presentError(details);
+  };
+  ui.PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    // Swallow after logging: an uncaught async error must not kill the
+    // first frame or leave a black window.
+    // ignore: avoid_print
+    print('DEweg uncaught: $error');
+    return true;
+  };
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Color(0x00000000),
@@ -110,6 +139,40 @@ class _Shell extends StatelessWidget {
                   ],
                 ),
               )
+            else if (c.initError != null && c.data == null)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text('بارگذاری انجام نشد',
+                          style: faStyle(size: 18, weight: FontWeight.w700)),
+                      const SizedBox(height: 8),
+                      Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text(
+                          c.initError!,
+                          textAlign: TextAlign.center,
+                          style: latinStyle(size: 13, color: kMuted),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      PressScale(
+                        onTap: c.retryInit,
+                        child: GlassBox(
+                          radius: 16,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 24, vertical: 12),
+                          child: Text('تلاش مجدد',
+                              style:
+                                  faStyle(size: 16, weight: FontWeight.w700)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
             else
               Column(
                 children: <Widget>[
@@ -117,7 +180,8 @@ class _Shell extends StatelessWidget {
                   Expanded(child: _body()),
                 ],
               ),
-            if (!c.loading) ...<Widget>[
+            if (!c.loading && !(c.initError != null && c.data == null))
+              ...<Widget>[
               Positioned(
                 left: 0,
                 right: 0,

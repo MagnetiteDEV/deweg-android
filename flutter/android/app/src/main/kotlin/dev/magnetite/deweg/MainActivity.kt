@@ -41,7 +41,16 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "getFilesDir" -> result.success(filesDir.absolutePath)
 
-                    "getPrefs" -> result.success(HashMap<String, Any?>(prefs.all))
+                    "getPrefs" -> {
+                        // StandardMessageCodec cannot encode Set values;
+                        // a legacy Set<String> pref would throw inside the
+                        // channel and could stall startup. Convert to List.
+                        val safe = HashMap<String, Any?>()
+                        for ((k, v) in prefs.all) {
+                            safe[k] = if (v is Set<*>) v.map { it.toString() } else v
+                        }
+                        result.success(safe)
+                    }
 
                     "setPref" -> {
                         val key = call.argument<String>("key")
