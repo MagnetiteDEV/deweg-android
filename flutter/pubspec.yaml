@@ -1,0 +1,45 @@
+name: deweg
+description: "DEweg — German vocabulary trainer (Flutter, native rewrite of the Compose app)."
+publish_to: 'none'
+version: 4.3.0+40300
+
+environment:
+  sdk: ^3.9.0
+
+# Zero third-party plugins on purpose: everything platform-specific
+# (files dir, SharedPreferences, vibration, TTS, URL opening) goes through
+# the 'dev.magnetite.deweg/platform' MethodChannel in MainActivity.kt.
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: false
+  assets:
+    - assets/data/a2.json
+    - assets/data/b1-extension.json
+    - assets/data/practical-a1.json
+    - assets/data/practical-a2.json
+    - assets/data/practical-b1.json
+    - assets/data/practical-b2.json
+    - assets/data/starten-wir-a1.json
+    - assets/data/starten-wir-a2.json
+    - assets/data/starten-wir-b1.json
+    - assets/data/words.json
+  fonts:
+    - family: Vazirmatn
+      fonts:
+        - asset: assets/fonts/vazirmatn_regular.ttf
+          weight: 400
+        - asset: assets/fonts/vazirmatn_bold.ttf
+          weight: 700
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/inter_regular.ttf
+          weight: 400
+        - asset: assets/fonts/inter_bold.ttf
+          weight: 700

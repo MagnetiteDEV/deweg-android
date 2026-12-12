@@ -1,0 +1,3 @@
+# Copy to local.properties (never commit the real one) and set your Flutter SDK path.
+# The Flutter tool normally generates local.properties automatically on first run.
+flutter.sdk=/path/to/flutter
