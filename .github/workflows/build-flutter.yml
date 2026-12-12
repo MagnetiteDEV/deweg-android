@@ -1,0 +1,70 @@
+name: Build Flutter APK
+
+on:
+  push:
+    paths:
+      - 'flutter/**'
+      - '.github/workflows/build-flutter.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: flutter
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.35.4'
+          channel: stable
+          cache: true
+
+      # The repo does not carry the Gradle wrapper; scaffold one from a
+      # throwaway `flutter create` project if it is missing.
+      - name: Scaffold Gradle wrapper if missing
+        run: |
+          if [ ! -f android/gradlew ]; then
+            rm -rf /tmp/scaffold
+            flutter create --platforms=android --org dev.magnetite --project-name deweg_scaffold /tmp/scaffold
+            cp -r /tmp/scaffold/android/gradle android/
+            cp /tmp/scaffold/android/gradlew android/
+            cp /tmp/scaffold/android/gradlew.bat android/ || true
+            chmod +x android/gradlew
+          fi
+
+      # Binary assets (fonts, launcher icon, fixed debug keystore) are
+      # not duplicated under flutter/; they already live in the repo
+      # under compose/ with identical bytes. Copy them into place.
+      - name: Copy binary assets from compose/
+        run: |
+          mkdir -p assets/fonts android/app/src/main/res/mipmap-xxxhdpi
+          cp ../compose/app/src/main/res/font/*.ttf assets/fonts/
+          cp ../compose/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png android/app/src/main/res/mipmap-xxxhdpi/
+          cp ../compose/app/debug.keystore android/app/debug.keystore
+          ls -la assets/fonts android/app/debug.keystore
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      - name: flutter analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: flutter build apk --release
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: deweg-flutter-apk
+          path: flutter/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
