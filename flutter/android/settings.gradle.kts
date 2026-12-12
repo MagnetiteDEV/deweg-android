@@ -24,3 +24,5 @@ plugins {
 }
 
 include(":app")
+
+println("::error::DIAG_SETTINGS evaluated")
