@@ -14,8 +14,8 @@ android {
         applicationId = "dev.magnetite.deweg"
         minSdk = 26
         targetSdk = 37
-        versionCode = 40104
-        versionName = "4.1.4"
+        versionCode = 40105
+        versionName = "4.1.5"
         ndk { abiFilters += "arm64-v8a" }
     }
 
