@@ -192,14 +192,17 @@ class MainActivity : Activity() {
             }
         }
 
-        /** Strong haptics, gated in JS by the drawer «لرزش» toggle. */
+        /**
+         * Gentle Taptic-style haptics: short, crisp, soft ticks —
+         * never a heavy buzz. Gated in JS by the drawer «لرزش» toggle.
+         */
         @JavascriptInterface
         fun vibrate(kind: String) {
             val (timings, amplitudes) = when (kind) {
-                "press" -> longArrayOf(0, 40) to intArrayOf(0, 255)
-                "tick" -> longArrayOf(0, 15) to intArrayOf(0, 255)
-                "correct" -> longArrayOf(0, 30, 60, 40) to intArrayOf(0, 255, 0, 255)
-                "wrong" -> longArrayOf(0, 60, 70, 90) to intArrayOf(0, 255, 0, 255)
+                "press" -> longArrayOf(0, 15) to intArrayOf(0, 100)
+                "tick" -> longArrayOf(0, 10) to intArrayOf(0, 80)
+                "correct" -> longArrayOf(0, 12, 55, 12) to intArrayOf(0, 110, 0, 110)
+                "wrong" -> longArrayOf(0, 30) to intArrayOf(0, 130)
                 else -> return
             }
             val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
