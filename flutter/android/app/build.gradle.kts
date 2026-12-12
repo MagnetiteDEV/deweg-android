@@ -7,7 +7,8 @@ plugins {
 android {
     namespace = "dev.magnetite.deweg"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    // No ndkVersion pin: the app has no native code of its own, and
+    // pinning flutter.ndkVersion forces CI to download that exact NDK.
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
